@@ -92,7 +92,10 @@ pub fn path_from_root_label(tree: &FileTree, path: &Path) -> String {
 
 /// `path` relative to `base`, or the full path if it lies outside `base`.
 pub fn path_relative_to(path: &Path, base: &Path) -> String {
-    path.strip_prefix(base).unwrap_or(path).display().to_string()
+    path.strip_prefix(base)
+        .unwrap_or(path)
+        .display()
+        .to_string()
 }
 
 #[cfg(test)]

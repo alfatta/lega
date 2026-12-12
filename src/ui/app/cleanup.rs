@@ -56,7 +56,12 @@ impl LegaApp {
     // ---------- Moving to the Trash ----------
 
     /// Opens the confirmation dialog for moving `id` to the Trash.
-    pub(super) fn request_trash(&mut self, id: NodeId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn request_trash(
+        &mut self,
+        id: NodeId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if id == FileTree::ROOT {
             self.show_toast(t!("trash.cannot_trash_root").into(), true, cx);
             return;
@@ -209,7 +214,11 @@ impl LegaApp {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(t!("freed.freed", freed)),
                 )
-                .child(div().text_color(hsla(0., 0., 1., 0.7)).child(items_in_trash))
+                .child(
+                    div()
+                        .text_color(hsla(0., 0., 1., 0.7))
+                        .child(items_in_trash),
+                )
                 .into_any_element(),
         )
     }

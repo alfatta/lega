@@ -122,7 +122,12 @@ impl LegaApp {
     }
 
     /// The card describing file `id`, with Show, Trash and Keep buttons.
-    fn render_review_card(&self, tree: &FileTree, id: NodeId, cx: &mut Context<Self>) -> AnyElement {
+    fn render_review_card(
+        &self,
+        tree: &FileTree,
+        id: NodeId,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let node = tree.node(id);
         let path = tree.path_of(id);
         let modified = std::fs::metadata(&path)

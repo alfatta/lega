@@ -89,7 +89,10 @@ mod tests {
     #[test]
     fn language_resolution_only_asks_the_system_when_needed() {
         let mut prefs = Preferences::default();
-        assert_eq!(prefs.resolve_language(|| Language::Indonesian), Language::Indonesian);
+        assert_eq!(
+            prefs.resolve_language(|| Language::Indonesian),
+            Language::Indonesian
+        );
         prefs.language = LanguagePreference::English;
         let lang = prefs.resolve_language(|| panic!("system language must not be queried"));
         assert_eq!(lang, Language::English);

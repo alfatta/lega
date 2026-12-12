@@ -61,9 +61,8 @@ fn classify_failure(err: trash::Error, earlier: Option<trash::Error>) -> TrashEr
         error: err.to_string(),
         earlier: earlier.map(|e| e.to_string()),
     };
-    let mentions_permission = |text: &str| {
-        text.to_lowercase().contains("permission") || text.contains("not permitted")
-    };
+    let mentions_permission =
+        |text: &str| text.to_lowercase().contains("permission") || text.contains("not permitted");
     let denied = mentions_permission(&failure.error)
         || failure.earlier.as_deref().is_some_and(mentions_permission);
     if denied {

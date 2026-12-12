@@ -91,7 +91,11 @@ pub fn scan(root: &Path, progress: Arc<ScanProgress>) -> Result<ScanReport, Scan
             skips.record(path, reason.clone(), &mut builder, &dir_ids, &progress);
         }
 
-        let name = entry.file_name.to_string_lossy().into_owned().into_boxed_str();
+        let name = entry
+            .file_name
+            .to_string_lossy()
+            .into_owned()
+            .into_boxed_str();
         let id = builder.add(parent, name, info.kind, info.size);
         progress.bytes.fetch_add(info.size, Ordering::Relaxed);
 
@@ -215,7 +219,9 @@ fn inspect(entry: &DirEntry<((), EntryInfo)>, seen: &SeenInodes) -> EntryInfo {
 
 /// Whether `path` is one of the [`EXCLUDED_DIRS`].
 fn is_excluded(path: &Path) -> bool {
-    EXCLUDED_DIRS.iter().any(|excluded| path == Path::new(excluded))
+    EXCLUDED_DIRS
+        .iter()
+        .any(|excluded| path == Path::new(excluded))
 }
 
 /// (device, inode) pairs already visited, shared across worker threads.
@@ -274,8 +280,10 @@ fn allocated_size(md: &Metadata) -> u64 {
 
 /// Maps a jwalk error to a user-facing skip reason.
 fn skip_reason_from_walk_error(err: &jwalk::Error) -> SkipReason {
-    err.io_error()
-        .map_or_else(|| SkipReason::Other(err.to_string()), SkipReason::from_io_error)
+    err.io_error().map_or_else(
+        || SkipReason::Other(err.to_string()),
+        SkipReason::from_io_error,
+    )
 }
 
 /// Counts skipped locations and keeps a bounded sample of them.
@@ -376,8 +384,12 @@ mod tests {
         fs::hard_link(dir.path().join("a.bin"), dir.path().join("b.bin")).unwrap();
 
         let report = run(dir.path());
-        let a = child_named(&report.tree, FileTree::ROOT, "a.bin").unwrap().size;
-        let b = child_named(&report.tree, FileTree::ROOT, "b.bin").unwrap().size;
+        let a = child_named(&report.tree, FileTree::ROOT, "a.bin")
+            .unwrap()
+            .size;
+        let b = child_named(&report.tree, FileTree::ROOT, "b.bin")
+            .unwrap()
+            .size;
         assert!(a == 0 || b == 0, "a={a} b={b}");
         assert!(a + b >= 300_000);
     }

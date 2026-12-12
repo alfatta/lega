@@ -355,7 +355,11 @@ mod tests {
         let root = tree.node(FileTree::ROOT);
         assert_eq!(root.size, 1110);
         assert_eq!(root.file_count, 3);
-        assert_eq!(&*tree.node(root.children[0]).name, "a", "largest child first");
+        assert_eq!(
+            &*tree.node(root.children[0]).name,
+            "a",
+            "largest child first"
+        );
 
         let a = child(&tree, FileTree::ROOT, "a");
         assert_eq!(tree.node(a).category, Category::Video);

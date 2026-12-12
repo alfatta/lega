@@ -53,5 +53,9 @@ fn shortcut(key: &'static str) -> &'static str {
 
 /// How the settings shortcut is written on this platform.
 pub fn settings_shortcut_label() -> &'static str {
-    if cfg!(target_os = "macos") { "⌘," } else { "Ctrl+," }
+    if cfg!(target_os = "macos") {
+        "⌘,"
+    } else {
+        "Ctrl+,"
+    }
 }

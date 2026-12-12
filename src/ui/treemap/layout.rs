@@ -92,7 +92,13 @@ mod tests {
         builder.add(FileTree::ROOT, "empty".into(), NodeKind::File, 0);
         let tree = builder.build();
 
-        let tiles = layout_children(&tree, FileTree::ROOT, Rect::new(0., 0., 100., 100.), 10, 50.);
+        let tiles = layout_children(
+            &tree,
+            FileTree::ROOT,
+            Rect::new(0., 0., 100., 100.),
+            10,
+            50.,
+        );
         let entries: Vec<TileEntry> = tiles.iter().map(|(e, _)| *e).collect();
         assert_eq!(
             entries,

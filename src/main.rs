@@ -25,7 +25,9 @@ mod domain;
 mod infrastructure;
 mod ui;
 
-use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px, size};
+use gpui::{
+    App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px, size,
+};
 use gpui_platform::application;
 
 use ui::LegaApp;

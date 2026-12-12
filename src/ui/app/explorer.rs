@@ -3,9 +3,7 @@
 
 use gpui::{AnyElement, ClickEvent, Context, FontWeight, Window, div, prelude::*, px};
 
-use super::{
-    ACTION_BAR_HEIGHT, FOOTER_HEIGHT, HEADER_HEIGHT, LEGEND_HEIGHT, LegaApp, ViewMode,
-};
+use super::{ACTION_BAR_HEIGHT, FOOTER_HEIGHT, HEADER_HEIGHT, LEGEND_HEIGHT, LegaApp, ViewMode};
 use crate::application::workspace::Workspace;
 use crate::domain::category::ranked_categories;
 use crate::domain::file_tree::{FileTree, NodeId};
@@ -82,7 +80,12 @@ impl LegaApp {
 
     /// The top bar: window controls space, "Up", breadcrumb, folder total,
     /// freed-space chip, tabs, "New scan" and settings.
-    fn render_header(&self, tree: &FileTree, current: NodeId, cx: &mut Context<Self>) -> AnyElement {
+    fn render_header(
+        &self,
+        tree: &FileTree,
+        current: NodeId,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let node = tree.node(current);
         let at_root = node.parent.is_none();
 
@@ -181,10 +184,22 @@ impl LegaApp {
             .bg(theme::surface())
             .border_1()
             .border_color(theme::border())
-            .child(tab("view-treemap", t!("header.view_treemap"), ViewMode::Treemap))
+            .child(tab(
+                "view-treemap",
+                t!("header.view_treemap"),
+                ViewMode::Treemap,
+            ))
             .child(tab("view-list", t!("header.view_list"), ViewMode::List))
-            .child(tab("view-dup", t!("header.view_duplicates"), ViewMode::Duplicates))
-            .child(tab("view-review", t!("header.view_review"), ViewMode::Review))
+            .child(tab(
+                "view-dup",
+                t!("header.view_duplicates"),
+                ViewMode::Duplicates,
+            ))
+            .child(tab(
+                "view-review",
+                t!("header.view_review"),
+                ViewMode::Review,
+            ))
     }
 
     /// The bottom bar: details of the hovered item, or a scan summary with a
@@ -380,12 +395,21 @@ fn render_empty_folder(tree: &FileTree, folder: NodeId) -> AnyElement {
 
 /// Clickable path from the root to the open folder. Deep paths show the
 /// root, "…", then the last few levels.
-fn render_breadcrumb(tree: &FileTree, current: NodeId, cx: &mut Context<LegaApp>) -> impl IntoElement {
+fn render_breadcrumb(
+    tree: &FileTree,
+    current: NodeId,
+    cx: &mut Context<LegaApp>,
+) -> impl IntoElement {
     let chain = tree.ancestry(current);
     // `None` stands for the collapsed "…" item.
     let shown: Vec<Option<NodeId>> = if chain.len() > MAX_BREADCRUMB_ITEMS {
         let mut items = vec![Some(chain[0]), None];
-        items.extend(chain[chain.len() - BREADCRUMB_TAIL..].iter().copied().map(Some));
+        items.extend(
+            chain[chain.len() - BREADCRUMB_TAIL..]
+                .iter()
+                .copied()
+                .map(Some),
+        );
         items
     } else {
         chain.iter().copied().map(Some).collect()
@@ -441,24 +465,28 @@ fn render_legend(tree: &FileTree, current: NodeId) -> impl IntoElement {
         .border_b_1()
         .border_color(theme::border())
         .text_xs()
-        .children(ranked_categories(&breakdown).into_iter().map(|(category, size)| {
-            let share = percent_of(size, total);
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap_1p5()
-                .child(
+        .children(
+            ranked_categories(&breakdown)
+                .into_iter()
+                .map(|(category, size)| {
+                    let share = percent_of(size, total);
                     div()
-                        .size(px(9.))
-                        .rounded_sm()
-                        .bg(category_color(category, 0.5, false)),
-                )
-                .child(div().child(category_label(category)))
-                .child(div().text_color(theme::muted()).child(if share >= 1. {
-                    format!("{share:.0}%")
-                } else {
-                    "<1%".into()
-                }))
-        }))
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .size(px(9.))
+                                .rounded_sm()
+                                .bg(category_color(category, 0.5, false)),
+                        )
+                        .child(div().child(category_label(category)))
+                        .child(div().text_color(theme::muted()).child(if share >= 1. {
+                            format!("{share:.0}%")
+                        } else {
+                            "<1%".into()
+                        }))
+                }),
+        )
 }

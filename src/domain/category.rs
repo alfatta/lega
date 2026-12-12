@@ -109,7 +109,10 @@ mod tests {
     fn classifies_by_last_extension() {
         assert_eq!(Category::from_file_name("Meeting.MOV"), Category::Video);
         assert_eq!(Category::from_file_name("photo.heic"), Category::Image);
-        assert_eq!(Category::from_file_name("archive.tar.gz"), Category::Archive);
+        assert_eq!(
+            Category::from_file_name("archive.tar.gz"),
+            Category::Archive
+        );
         assert_eq!(Category::from_file_name("Makefile"), Category::Other);
         assert_eq!(Category::from_file_name(".zshrc"), Category::Other);
         assert_eq!(Category::from_file_name("lib.dylib"), Category::Code);
