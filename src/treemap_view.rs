@@ -9,7 +9,8 @@ use gpui::{
     SharedString, Window, div, hsla, prelude::*, px, rgb,
 };
 
-use crate::app::{FOOTER_HEIGHT, HEADER_HEIGHT, LegaApp, root_label, theme};
+use crate::app::{FOOTER_HEIGHT, HEADER_HEIGHT, LEGEND_HEIGHT, LegaApp, root_label, theme};
+use crate::category::Category;
 use crate::scan::{Kind, NodeId, Tree, format_count, format_size};
 use crate::treemap::{Rect, squarify};
 
@@ -23,8 +24,6 @@ const MAX_NESTED_ITEMS: usize = 48;
 const MIN_TOP_AREA: f32 = 18. * 18.;
 const MIN_NESTED_AREA: f32 = 10. * 10.;
 
-/// Warna per kotak tingkat pertama; isinya memakai turunan warna yang sama.
-const HUES: [f32; 10] = [0.60, 0.08, 0.40, 0.76, 0.14, 0.50, 0.93, 0.30, 0.68, 0.02];
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -90,7 +89,12 @@ pub fn render(
         0.,
         0.,
         (f32::from(viewport.width) - 2. * PADDING).max(0.),
-        (f32::from(viewport.height) - HEADER_HEIGHT - FOOTER_HEIGHT - reserved - 2. * PADDING)
+        (f32::from(viewport.height)
+            - HEADER_HEIGHT
+            - LEGEND_HEIGHT
+            - FOOTER_HEIGHT
+            - reserved
+            - 2. * PADDING)
             .max(0.),
     );
     let parent_size = tree.node(current).size.max(1);
@@ -105,7 +109,6 @@ pub fn render(
         .enumerate()
         .map(|(ix, (entry, rect))| {
             let ctx = TileCtx {
-                hue: HUES[ix % HUES.len()],
                 parent_size,
                 parent_name: parent_name.clone(),
                 hovered,
@@ -122,7 +125,6 @@ pub fn render(
 }
 
 struct TileCtx {
-    hue: f32,
     parent_size: u64,
     parent_name: SharedString,
     hovered: Option<NodeId>,
@@ -157,7 +159,9 @@ fn render_top_tile(
     let node = tree.node(id);
     let is_dir = node.kind == Kind::Dir;
     let is_hovered = ctx.hovered == Some(id);
-    let base = color(ctx.hue, if is_dir { 0.26 } else { 0.38 }, is_hovered);
+    // Variasi kecerahan supaya kotak bersebelahan dengan jenis sama tetap terbedakan.
+    let shade = (ix % 3) as f32 * 0.025;
+    let base = category_color(node.category, if is_dir { 0.24 } else { 0.38 } + shade, is_hovered);
     let show_label = inner.w >= 44. && inner.h >= 18.;
     let nested_area = inner.inset(GAP + 1., LABEL_HEIGHT, GAP + 1., GAP + 1.);
     let show_nested = is_dir && nested_area.w >= 40. && nested_area.h >= 30.;
@@ -189,9 +193,8 @@ fn render_top_tile(
 
     if show_nested {
         // Header berisi nama folder, lalu isinya di bawah.
-        tile = tile.child(label_bar(node.name.to_string(), node.size, LABEL_HEIGHT));
+        tile = tile.child(label_bar(node.name.to_string(), node.size, LABEL_HEIGHT, inner.w));
         let nested_ctx = TileCtx {
-            hue: ctx.hue,
             parent_size: ctx.parent_size,
             parent_name: ctx.parent_name.clone(),
             hovered: ctx.hovered,
@@ -250,7 +253,7 @@ fn render_nested_tile(
     let is_hovered = ctx.hovered == Some(id);
     let lightness = 0.40 + (ix % 3) as f32 * 0.03;
     tile.id(("nested", id as usize))
-        .bg(color(ctx.hue, lightness, is_hovered))
+        .bg(category_color(node.category, lightness, is_hovered))
         .when(ctx.selected == Some(id), |el| el.border_2().border_color(gpui::white()))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
@@ -309,11 +312,15 @@ fn this_hovered_is(this: &LegaApp, id: NodeId) -> bool {
     this.hovered() == Some(id)
 }
 
-fn color(hue: f32, lightness: f32, hovered: bool) -> Hsla {
-    hsla(hue, 0.45, if hovered { lightness + 0.10 } else { lightness }, 1.)
+pub(crate) fn category_color(category: Category, lightness: f32, hovered: bool) -> Hsla {
+    let (hue, sat) = category.hue_sat();
+    hsla(hue, sat, if hovered { lightness + 0.10 } else { lightness }, 1.)
 }
 
-fn label_bar(name: String, size: u64, height: f32) -> impl IntoElement {
+fn label_bar(name: String, size: u64, height: f32, width: f32) -> impl IntoElement {
+    // Kotak sempit: ukuran disembunyikan dulu, lalu nama, supaya tidak jadi "..".
+    let show_size = width >= 90.;
+    let show_name = width >= 36.;
     div()
         .h(px(height))
         .px_1p5()
@@ -323,18 +330,23 @@ fn label_bar(name: String, size: u64, height: f32) -> impl IntoElement {
         .gap_2()
         .text_xs()
         .text_color(hsla(0., 0., 1., 0.92))
-        .child(
-            div()
-                .font_weight(FontWeight::SEMIBOLD)
-                .truncate()
-                .child(name),
-        )
-        .child(
-            div()
-                .flex_none()
-                .text_color(hsla(0., 0., 1., 0.7))
-                .child(format_size(size)),
-        )
+        .when(show_name, |el| {
+            el.child(
+                div()
+                    .min_w_0()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .truncate()
+                    .child(name),
+            )
+        })
+        .when(show_size, |el| {
+            el.child(
+                div()
+                    .flex_none()
+                    .text_color(hsla(0., 0., 1., 0.7))
+                    .child(format_size(size)),
+            )
+        })
 }
 
 fn centered_label(name: String, size: u64, rect: Rect) -> impl IntoElement {

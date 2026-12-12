@@ -10,10 +10,15 @@ use gpui::{
 };
 
 use crate::scan::{self, Kind, NodeId, Progress, ScanResult, Tree, format_count, format_size};
-use crate::treemap_view;
+use crate::category::Category;
+use crate::treemap_view::{self, category_color};
 
 mod cleanup_ui;
+mod duplicates_ui;
+mod review_ui;
 use cleanup_ui::{ACTION_BAR_HEIGHT, Toast};
+use duplicates_ui::DupState;
+use review_ui::Review;
 
 pub(crate) mod theme {
     pub const BG: u32 = 0x121216;
@@ -24,9 +29,6 @@ pub(crate) mod theme {
     pub const MUTED: u32 = 0x9696a3;
     pub const ACCENT: u32 = 0x6d8cff;
     pub const ACCENT_HOVER: u32 = 0x8aa3ff;
-    pub const DIR: u32 = 0xf2b84b;
-    pub const FILE: u32 = 0x5fb3d9;
-    pub const LINK: u32 = 0x8a8a96;
     pub const WARN: u32 = 0xe8a25a;
     pub const DANGER: u32 = 0xe5605c;
 }
@@ -36,6 +38,12 @@ const ROW_HEIGHT: f32 = 36.;
 /// dihitung langsung dari ukuran jendela.
 pub(crate) const HEADER_HEIGHT: f32 = 56.;
 pub(crate) const FOOTER_HEIGHT: f32 = 32.;
+pub(crate) const LEGEND_HEIGHT: f32 = 30.;
+/// Lebar area kiri header untuk tombol tutup/kecilkan/besarkan macOS.
+#[cfg(target_os = "macos")]
+const TRAFFIC_LIGHT_SPACE: f32 = 80.;
+#[cfg(not(target_os = "macos"))]
+const TRAFFIC_LIGHT_SPACE: f32 = 16.;
 
 enum Phase {
     Idle {
@@ -56,6 +64,8 @@ enum Phase {
 enum ViewMode {
     Treemap,
     List,
+    Duplicates,
+    Review,
 }
 
 pub struct LegaApp {
@@ -78,6 +88,8 @@ pub struct LegaApp {
     toast: Option<Toast>,
     toast_task: Option<Task<()>>,
     focus: FocusHandle,
+    dup: DupState,
+    review: Option<Review>,
 }
 
 impl LegaApp {
@@ -98,6 +110,8 @@ impl LegaApp {
             toast: None,
             toast_task: None,
             focus: cx.focus_handle(),
+            dup: DupState::NotStarted,
+            review: None,
         };
         if let Some(path) = initial {
             this.start_scan(path, cx);
@@ -145,6 +159,11 @@ impl LegaApp {
         self.hovered = None;
         self.selected = None;
         self.show_skipped = false;
+        self.dup = DupState::NotStarted;
+        self.review = None;
+        if matches!(self.view, ViewMode::Duplicates | ViewMode::Review) {
+            self.view = ViewMode::Treemap;
+        }
         cx.notify();
 
         self.scan_task = Some(cx.spawn(async move |this, cx| {
@@ -238,10 +257,14 @@ impl LegaApp {
         cx.notify();
     }
 
-    fn set_view(&mut self, view: ViewMode, cx: &mut Context<Self>) {
-        self.view = view;
+    fn set_view(&mut self, view: ViewMode, window: &mut Window, cx: &mut Context<Self>) {
         self.hovered = None;
-        cx.notify();
+        if view == ViewMode::Review {
+            self.enter_review(window, cx);
+        } else {
+            self.view = view;
+            cx.notify();
+        }
     }
 
     fn toggle_skipped(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -263,6 +286,15 @@ impl Render for LegaApp {
         };
         let confirm = self.render_confirm(cx);
         let toast = self.render_toast();
+        // Di layar awal dan saat memindai belum ada header: sediakan strip untuk menggeser jendela.
+        let top_strip = (!matches!(self.phase, Phase::Done { .. })).then(|| {
+            drag_area("drag-top")
+                .absolute()
+                .top_0()
+                .left_0()
+                .w_full()
+                .h(px(40.))
+        });
         div()
             .relative()
             .size_full()
@@ -272,6 +304,7 @@ impl Render for LegaApp {
             .text_color(rgb(theme::TEXT))
             .text_sm()
             .child(body)
+            .children(top_strip)
             .children(toast)
             .children(confirm)
     }
@@ -436,9 +469,11 @@ impl LegaApp {
             .flex()
             .items_center()
             .gap_3()
-            .px_4()
+            .pr_4()
             .border_b_1()
             .border_color(rgb(theme::BORDER))
+            // Ruang untuk tombol jendela macOS; sekaligus area untuk menggeser jendela.
+            .child(drag_area("drag-left").w(px(TRAFFIC_LIGHT_SPACE)).h_full())
             .child(
                 button("up", "↑ Naik", false)
                     .when(at_root, |b| b.opacity(0.4))
@@ -446,10 +481,12 @@ impl LegaApp {
             )
             .child(
                 div()
-                    .flex_1()
+                    .flex_shrink(1.)
+                    .min_w_0()
                     .overflow_hidden()
                     .child(render_breadcrumb(tree, current, cx)),
             )
+            .child(drag_area("drag-mid").flex_1().h_full())
             .child(
                 div()
                     .flex()
@@ -475,7 +512,12 @@ impl LegaApp {
             );
 
         let action_bar = self.render_action_bar(result, current, cx);
-        let content: AnyElement = if node.children.is_empty() || node.size == 0 {
+        let folder_view = matches!(self.view, ViewMode::Treemap | ViewMode::List);
+        let content: AnyElement = if self.view == ViewMode::Duplicates {
+            self.render_duplicates(tree, cx)
+        } else if self.view == ViewMode::Review {
+            self.render_review(tree, cx)
+        } else if node.children.is_empty() || node.size == 0 {
             div()
                 .size_full()
                 .flex()
@@ -501,7 +543,7 @@ impl LegaApp {
                     window,
                     cx,
                 ),
-                ViewMode::List => self.render_list(node.children.len(), node.size, cx),
+                _ => self.render_list(node.children.len(), node.size, cx),
             }
         };
 
@@ -518,6 +560,7 @@ impl LegaApp {
             .flex_col()
             .overflow_hidden()
             .child(header)
+            .when(folder_view, |el| el.child(render_legend(tree, current)))
             .child(body)
             .children(action_bar)
             .child(self.render_footer(result, current, cx))
@@ -540,7 +583,9 @@ impl LegaApp {
                     el.text_color(rgb(theme::MUTED))
                         .hover(|s| s.text_color(rgb(theme::TEXT)))
                 })
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.set_view(mode, cx)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.set_view(mode, window, cx)
+                }))
                 .child(label)
         };
         div()
@@ -562,6 +607,18 @@ impl LegaApp {
                 "Daftar",
                 ViewMode::List,
                 self.view == ViewMode::List,
+            ))
+            .child(tab(
+                "view-dup",
+                "Duplikat",
+                ViewMode::Duplicates,
+                self.view == ViewMode::Duplicates,
+            ))
+            .child(tab(
+                "view-review",
+                "Review",
+                ViewMode::Review,
+                self.view == ViewMode::Review,
             ))
     }
 
@@ -627,6 +684,8 @@ impl LegaApp {
                     match self.view {
                         ViewMode::Treemap => "arahkan kursor ke kotak untuk melihat detail, klik untuk membuka",
                         ViewMode::List => "klik folder untuk membuka",
+                        ViewMode::Duplicates => "file kembar dicari di seluruh folder yang dipindai",
+                        ViewMode::Review => "file terbesar di seluruh folder yang dipindai",
                     }
                 ))
                 .truncate()
@@ -796,6 +855,54 @@ fn render_breadcrumb(tree: &Tree, current: NodeId, cx: &mut Context<LegaApp>) ->
     row
 }
 
+/// Legenda warna: jenis file di folder ini beserta porsinya.
+fn render_legend(tree: &Tree, current: NodeId) -> impl IntoElement {
+    let breakdown = tree.breakdown(current);
+    let total: u64 = breakdown.iter().sum::<u64>().max(1);
+    let mut cats: Vec<(Category, u64)> = Category::ALL
+        .iter()
+        .map(|&c| (c, breakdown[c as usize]))
+        .filter(|&(_, v)| v > 0)
+        .collect();
+    cats.sort_by_key(|&(_, v)| std::cmp::Reverse(v));
+
+    div()
+        .h(px(LEGEND_HEIGHT))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap_4()
+        .px_4()
+        .overflow_hidden()
+        .border_b_1()
+        .border_color(rgb(theme::BORDER))
+        .text_xs()
+        .children(cats.into_iter().map(|(cat, size)| {
+            let pct = size as f64 * 100. / total as f64;
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap_1p5()
+                .child(
+                    div()
+                        .size(px(9.))
+                        .rounded_sm()
+                        .bg(category_color(cat, 0.5, false)),
+                )
+                .child(div().child(cat.label()))
+                .child(
+                    div()
+                        .text_color(rgb(theme::MUTED))
+                        .child(if pct >= 1. {
+                            format!("{pct:.0}%")
+                        } else {
+                            "<1%".into()
+                        }),
+                )
+        }))
+}
+
 pub(crate) fn root_label(tree: &Tree) -> String {
     let root = tree.root_path();
     root.file_name()
@@ -814,11 +921,7 @@ fn render_row(
     let node = tree.node(id);
     let fraction = node.size as f32 / parent_size as f32;
     let is_dir = node.kind == Kind::Dir;
-    let swatch = match node.kind {
-        Kind::Dir => theme::DIR,
-        Kind::Symlink => theme::LINK,
-        _ => theme::FILE,
-    };
+    let swatch = category_color(node.category, 0.5, false);
     let detail = match node.kind {
         Kind::Dir => format!("{} file", format_count(node.file_count)),
         Kind::Symlink => "pintasan".to_string(),
@@ -851,7 +954,14 @@ fn render_row(
             MouseButton::Right,
             cx.listener(move |this, _: &MouseDownEvent, _, cx| this.select(id, cx)),
         )
-        .child(div().size(px(10.)).rounded_sm().bg(rgb(swatch)))
+        // Folder kotak, file bulat; warnanya mengikuti jenis file.
+        .child(
+            div()
+                .size(px(10.))
+                .when(is_dir, |d| d.rounded_sm())
+                .when(!is_dir, |d| d.rounded_full())
+                .bg(swatch),
+        )
         .child(
             div()
                 .flex_1()
@@ -920,6 +1030,20 @@ fn render_row(
                 .child("Buang"),
         )
         .into_any_element()
+}
+
+/// Area kosong yang bisa diseret untuk memindahkan jendela (title bar transparan).
+/// Klik dua kali memperbesar jendela, seperti title bar biasa.
+fn drag_area(id: &'static str) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .on_mouse_down(MouseButton::Left, |ev: &MouseDownEvent, window, _| {
+            if ev.click_count >= 2 {
+                window.titlebar_double_click();
+            } else {
+                window.start_window_move();
+            }
+        })
 }
 
 fn button(id: &'static str, label: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {

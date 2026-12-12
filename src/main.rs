@@ -1,12 +1,14 @@
 mod app;
+mod category;
 mod cleanup;
+mod duplicates;
 mod scan;
 mod treemap;
 mod treemap_view;
 
 use gpui::{
     App, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions,
-    actions, prelude::*, px, size,
+    actions, point, prelude::*, px, size,
 };
 use gpui_platform::application;
 
@@ -31,9 +33,11 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                // Title bar menyatu dengan header gelap aplikasi.
                 titlebar: Some(TitlebarOptions {
                     title: Some("Lega".into()),
-                    ..Default::default()
+                    appears_transparent: true,
+                    traffic_light_position: Some(point(px(18.), px(21.))),
                 }),
                 window_min_size: Some(size(px(640.), px(420.))),
                 ..Default::default()

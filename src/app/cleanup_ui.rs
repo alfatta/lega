@@ -75,9 +75,16 @@ impl LegaApp {
     }
 
     fn confirm_trash(&mut self, cx: &mut Context<Self>) {
-        let (Some(id), false) = (self.confirm, self.trashing) else {
+        if let Some(id) = self.confirm {
+            self.start_trash(id, cx);
+        }
+    }
+
+    /// Mulai memindahkan `id` ke Trash di background (tanpa dialog).
+    pub(crate) fn start_trash(&mut self, id: NodeId, cx: &mut Context<Self>) {
+        if self.trashing {
             return;
-        };
+        }
         let Phase::Done { result, .. } = &self.phase else {
             return;
         };
@@ -125,6 +132,7 @@ impl LegaApp {
             if outcome.is_ok() {
                 self.freed += freed;
                 self.trashed_items += 1;
+                self.review_on_trashed(id, freed);
             }
         }
         match outcome {
@@ -151,7 +159,7 @@ impl LegaApp {
         cx.notify();
     }
 
-    fn reveal(&mut self, id: NodeId, cx: &mut Context<Self>) {
+    pub(crate) fn reveal(&mut self, id: NodeId, cx: &mut Context<Self>) {
         if let Phase::Done { result, .. } = &self.phase {
             cx.reveal_path(&result.tree.path_of(id));
         }

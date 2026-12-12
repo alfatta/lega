@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 
 use jwalk::{DirEntry, WalkDirGeneric};
 
+use crate::category::{Breakdown, COUNT, Category};
+
 pub type NodeId = u32;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -44,12 +46,20 @@ pub struct Node {
     pub incomplete: bool,
     /// Sudah dipindah ke Trash.
     pub removed: bool,
+    /// Jenis file; untuk folder: jenis yang paling banyak memakan ruang di dalamnya.
+    pub category: Category,
+    /// Indeks ke `Tree::breakdowns` (hanya folder).
+    slot: u32,
 }
+
+const NO_SLOT: u32 = u32::MAX;
 
 #[derive(Debug)]
 pub struct Tree {
     root_path: PathBuf,
     nodes: Vec<Node>,
+    /// Ukuran per jenis file untuk setiap folder.
+    breakdowns: Vec<Breakdown>,
 }
 
 impl Tree {
@@ -79,11 +89,30 @@ impl Tree {
     /// Lepas `id` dari pohon setelah item dipindah ke Trash: ukuran dan jumlah
     /// file semua folder induknya dikurangi, dan urutan anak diperbarui.
     /// Mengembalikan ukuran yang dilepas. Root tidak bisa dilepas.
+    /// Ukuran per jenis file di dalam `id` (untuk file: ukurannya sendiri).
+    pub fn breakdown(&self, id: NodeId) -> Breakdown {
+        let node = self.node(id);
+        if node.slot != NO_SLOT {
+            self.breakdowns[node.slot as usize]
+        } else {
+            let mut b = [0; COUNT];
+            b[node.category as usize] = node.size;
+            b
+        }
+    }
+
+    /// Semua file yang masih ada (belum dibuang).
+    pub fn files(&self) -> impl Iterator<Item = NodeId> + '_ {
+        (0..self.nodes.len() as NodeId)
+            .filter(|&id| self.node(id).kind == Kind::File && !self.is_removed(id))
+    }
+
     pub fn remove(&mut self, id: NodeId) -> u64 {
         let Some(parent) = self.node(id).parent else {
             return 0;
         };
         let (size, files) = (self.node(id).size, self.node(id).file_count);
+        let removed_breakdown = self.breakdown(id);
         self.nodes[parent as usize].children.retain(|&c| c != id);
         self.nodes[id as usize].parent = None;
         self.nodes[id as usize].removed = true;
@@ -94,6 +123,12 @@ impl Tree {
             node.size = node.size.saturating_sub(size);
             node.file_count = node.file_count.saturating_sub(files);
             cur = node.parent;
+            let slot = node.slot as usize;
+            let b = &mut self.breakdowns[slot];
+            for (v, r) in b.iter_mut().zip(removed_breakdown) {
+                *v = v.saturating_sub(r);
+            }
+            self.nodes[a as usize].category = Category::dominant(&self.breakdowns[slot]);
             // Ukuran folder ini berubah, jadi urutan di folder induknya ikut berubah.
             if let Some(p) = cur {
                 let mut children = std::mem::take(&mut self.nodes[p as usize].children);
@@ -413,7 +448,10 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
         children: Vec::new(),
         incomplete: false,
         removed: false,
+        category: Category::Other,
+        slot: 0,
     }];
+    let mut breakdowns: Vec<Breakdown> = vec![[0; COUNT]];
     let mut dir_ids: HashMap<PathBuf, NodeId> = HashMap::from([(root.clone(), Tree::ROOT)]);
     let mut skips = SkipLog::default();
 
@@ -445,8 +483,20 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
         }
 
         let id = nodes.len() as NodeId;
+        let name = entry.file_name.to_string_lossy().into_owned().into_boxed_str();
+        let category = if info.kind == Kind::File {
+            Category::from_name(&name)
+        } else {
+            Category::Other
+        };
+        let slot = if info.kind == Kind::Dir {
+            breakdowns.push([0; COUNT]);
+            (breakdowns.len() - 1) as u32
+        } else {
+            NO_SLOT
+        };
         nodes.push(Node {
-            name: entry.file_name.to_string_lossy().into_owned().into_boxed_str(),
+            name,
             size: info.size,
             file_count: u64::from(info.kind == Kind::File),
             kind: info.kind,
@@ -454,6 +504,8 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
             children: Vec::new(),
             incomplete: false,
             removed: false,
+            category,
+            slot,
         });
         nodes[parent as usize].children.push(id);
         progress.bytes.fetch_add(info.size, Ordering::Relaxed);
@@ -484,15 +536,28 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
 
     // Anak selalu punya id lebih besar dari induknya, jadi cukup satu putaran mundur.
     for id in (1..nodes.len()).rev() {
-        let (size, count, incomplete) = {
-            let n = &nodes[id];
-            (n.size, n.file_count, n.incomplete)
+        let n = &nodes[id];
+        let (size, count, incomplete) = (n.size, n.file_count, n.incomplete);
+        let contribution = if n.slot != NO_SLOT {
+            breakdowns[n.slot as usize]
+        } else {
+            let mut b = [0; COUNT];
+            b[n.category as usize] = size;
+            b
         };
-        if let Some(parent) = nodes[id].parent {
+        if let Some(parent) = n.parent {
             let p = &mut nodes[parent as usize];
             p.size += size;
             p.file_count += count;
             p.incomplete |= incomplete;
+            for (v, c) in breakdowns[p.slot as usize].iter_mut().zip(contribution) {
+                *v += c;
+            }
+        }
+    }
+    for node in &mut nodes {
+        if node.slot != NO_SLOT {
+            node.category = Category::dominant(&breakdowns[node.slot as usize]);
         }
     }
     let sizes: Vec<u64> = nodes.iter().map(|n| n.size).collect();
@@ -507,6 +572,7 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
         tree: Tree {
             root_path: root,
             nodes,
+            breakdowns,
         },
         skipped: skips.samples,
         skipped_count: skips.count,
@@ -712,6 +778,42 @@ mod tests {
         assert_eq!(&*tree.node(tree.node(Tree::ROOT).children[0]).name, "b");
         // Root tidak bisa dihapus.
         assert_eq!(tree.remove(Tree::ROOT), 0);
+    }
+
+    #[test]
+    fn categories_roll_up_and_follow_removal() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("media")).unwrap();
+        write_file(&dir.path().join("media/film.mp4"), 400_000);
+        write_file(&dir.path().join("media/foto.jpg"), 100_000);
+        write_file(&dir.path().join("catatan.txt"), 5_000);
+
+        let mut res = run(dir.path());
+        let tree = &mut res.tree;
+        let media = child_id(tree, Tree::ROOT, "media").unwrap();
+        assert_eq!(tree.node(media).category, Category::Video);
+        let b = tree.breakdown(Tree::ROOT);
+        assert!(b[Category::Video as usize] >= 400_000);
+        assert!(b[Category::Image as usize] >= 100_000);
+        assert!(b[Category::Document as usize] >= 5_000);
+        assert_eq!(b.iter().sum::<u64>(), tree.node(Tree::ROOT).size - dir_overhead(tree));
+
+        let film = child_id(tree, media, "film.mp4").unwrap();
+        tree.remove(film);
+        assert_eq!(tree.node(media).category, Category::Image);
+        assert_eq!(tree.breakdown(Tree::ROOT)[Category::Video as usize], 0);
+        assert_eq!(tree.files().count(), 2);
+    }
+
+    /// Ukuran blok milik folder itu sendiri (tidak masuk kategori mana pun).
+    fn dir_overhead(tree: &Tree) -> u64 {
+        (0..tree.nodes.len() as NodeId)
+            .filter(|&id| tree.node(id).kind == Kind::Dir)
+            .map(|id| {
+                let n = tree.node(id);
+                n.size - n.children.iter().map(|&c| tree.node(c).size).sum::<u64>()
+            })
+            .sum()
     }
 
     #[test]
