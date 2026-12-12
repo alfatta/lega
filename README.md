@@ -208,3 +208,9 @@ scripts/                    bundle-macos.sh, bundle-windows.ps1
 .github/workflows/          CI build for macOS and Windows
 assets/                     icons
 ```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, guidelines and the commit
+message format. AI coding agents should also read [AGENTS.md](AGENTS.md).
+
