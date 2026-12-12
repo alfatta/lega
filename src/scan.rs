@@ -238,7 +238,7 @@ fn inspect(entry: &DirEntry<((), EntryInfo)>, seen: &Seen) -> EntryInfo {
         Err(err) => {
             return EntryInfo {
                 kind,
-                error: Some(err.to_string()),
+                error: Some(friendly_reason(&err)),
                 ..Default::default()
             };
         }
@@ -292,6 +292,19 @@ impl SkipLog {
             self.samples.push(Skipped { path, reason });
         }
     }
+}
+
+/// Alasan dalam bahasa sehari-hari untuk ditampilkan ke pengguna.
+fn friendly_reason(err: &io::Error) -> String {
+    match err.kind() {
+        io::ErrorKind::PermissionDenied => "Tidak ada izin akses".into(),
+        io::ErrorKind::NotFound => "Sudah tidak ada (terhapus saat dipindai)".into(),
+        _ => format!("Tidak bisa dibaca ({err})"),
+    }
+}
+
+fn friendly_jwalk_reason(err: &jwalk::Error) -> String {
+    err.io_error().map_or_else(|| err.to_string(), friendly_reason)
 }
 
 /// Menandai `finished` saat scan selesai, termasuk kalau keluar lewat error.
@@ -364,10 +377,7 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
             Ok(entry) => entry,
             Err(err) => {
                 let path = err.path().map(Path::to_path_buf).unwrap_or_default();
-                let reason = err
-                    .io_error()
-                    .map(|e| e.to_string())
-                    .unwrap_or_else(|| err.to_string());
+                let reason = friendly_jwalk_reason(&err);
                 skips.record(path, reason, &mut nodes, &dir_ids, &progress);
                 continue;
             }
@@ -412,7 +422,7 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
                 .read_children
                 .as_ref()
                 .and_then(|rc| rc.error())
-                .map(|err| err.io_error().map_or_else(|| err.to_string(), |e| e.to_string()));
+                .map(friendly_jwalk_reason);
             dir_ids.insert(path.clone(), id);
             if let Some(reason) = read_error {
                 skips.record(path, reason, &mut nodes, &dir_ids, &progress);

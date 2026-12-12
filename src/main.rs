@@ -1,5 +1,7 @@
 mod app;
 mod scan;
+mod treemap;
+mod treemap_view;
 
 use gpui::{
     App, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions,

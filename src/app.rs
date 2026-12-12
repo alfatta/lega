@@ -9,8 +9,9 @@ use gpui::{
 };
 
 use crate::scan::{self, Kind, NodeId, Progress, ScanResult, Tree, format_count, format_size};
+use crate::treemap_view;
 
-mod theme {
+pub(crate) mod theme {
     pub const BG: u32 = 0x121216;
     pub const SURFACE: u32 = 0x1c1c22;
     pub const SURFACE_HOVER: u32 = 0x26262e;
@@ -27,6 +28,10 @@ mod theme {
 }
 
 const ROW_HEIGHT: f32 = 36.;
+/// Tinggi header dan footer dibuat tetap supaya ukuran area treemap bisa
+/// dihitung langsung dari ukuran jendela.
+pub(crate) const HEADER_HEIGHT: f32 = 56.;
+pub(crate) const FOOTER_HEIGHT: f32 = 32.;
 
 enum Phase {
     Idle {
@@ -43,10 +48,20 @@ enum Phase {
     },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ViewMode {
+    Treemap,
+    List,
+}
+
 pub struct LegaApp {
     phase: Phase,
     scan_task: Option<Task<()>>,
     list_scroll: UniformListScrollHandle,
+    view: ViewMode,
+    /// Item di bawah kursor, ditampilkan di footer.
+    hovered: Option<NodeId>,
+    show_skipped: bool,
 }
 
 impl LegaApp {
@@ -55,6 +70,9 @@ impl LegaApp {
             phase: Phase::Idle { notice: None },
             scan_task: None,
             list_scroll: UniformListScrollHandle::new(),
+            view: ViewMode::Treemap,
+            hovered: None,
+            show_skipped: false,
         };
         if let Some(path) = initial {
             this.start_scan(path, cx);
@@ -99,6 +117,8 @@ impl LegaApp {
             progress: progress.clone(),
             started: Instant::now(),
         };
+        self.hovered = None;
+        self.show_skipped = false;
         cx.notify();
 
         self.scan_task = Some(cx.spawn(async move |this, cx| {
@@ -141,12 +161,38 @@ impl LegaApp {
         }
     }
 
-    fn navigate(&mut self, to: NodeId, cx: &mut Context<Self>) {
-        if let Phase::Done { current, .. } = &mut self.phase {
-            *current = to;
-            self.list_scroll = UniformListScrollHandle::new();
+    /// Pindah ke folder `to`. Kalau `to` adalah file, pindah ke folder induknya.
+    pub(crate) fn navigate(&mut self, to: NodeId, cx: &mut Context<Self>) {
+        if let Phase::Done { result, current } = &mut self.phase {
+            let node = result.tree.node(to);
+            let target = if node.kind == Kind::Dir {
+                to
+            } else {
+                node.parent.unwrap_or(Tree::ROOT)
+            };
+            if *current != target {
+                *current = target;
+                self.hovered = None;
+                self.list_scroll = UniformListScrollHandle::new();
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn set_hovered(&mut self, id: Option<NodeId>, cx: &mut Context<Self>) {
+        if self.hovered != id {
+            self.hovered = id;
             cx.notify();
         }
+    }
+
+    pub(crate) fn hovered(&self) -> Option<NodeId> {
+        self.hovered
+    }
+
+    pub(crate) fn show_list(&mut self, cx: &mut Context<Self>) {
+        self.view = ViewMode::List;
+        cx.notify();
     }
 
     fn go_up(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -159,12 +205,25 @@ impl LegaApp {
 
     fn new_scan(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.phase = Phase::Idle { notice: None };
+        self.hovered = None;
+        self.show_skipped = false;
+        cx.notify();
+    }
+
+    fn set_view(&mut self, view: ViewMode, cx: &mut Context<Self>) {
+        self.view = view;
+        self.hovered = None;
+        cx.notify();
+    }
+
+    fn toggle_skipped(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.show_skipped = !self.show_skipped;
         cx.notify();
     }
 }
 
 impl Render for LegaApp {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match &self.phase {
             Phase::Idle { notice } => self.render_idle(notice.clone(), cx),
             Phase::Scanning {
@@ -172,7 +231,7 @@ impl Render for LegaApp {
                 progress,
                 started,
             } => self.render_scanning(root, progress, *started, cx),
-            Phase::Done { result, current } => self.render_done(result, *current, cx),
+            Phase::Done { result, current } => self.render_done(result, *current, window, cx),
         };
         div()
             .size_full()
@@ -327,19 +386,24 @@ impl LegaApp {
             .into_any_element()
     }
 
-    fn render_done(&self, result: &ScanResult, current: NodeId, cx: &mut Context<Self>) -> AnyElement {
+    fn render_done(
+        &self,
+        result: &ScanResult,
+        current: NodeId,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let tree = &result.tree;
         let node = tree.node(current);
-        let child_count = node.children.len();
-        let parent_size = node.size.max(1);
         let at_root = node.parent.is_none();
 
         let header = div()
+            .h(px(HEADER_HEIGHT))
+            .flex_none()
             .flex()
             .items_center()
             .gap_3()
             .px_4()
-            .py_3()
             .border_b_1()
             .border_color(rgb(theme::BORDER))
             .child(
@@ -350,31 +414,8 @@ impl LegaApp {
             .child(
                 div()
                     .flex_1()
-                    .flex()
-                    .flex_col()
                     .overflow_hidden()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child(if at_root {
-                                tree.root_path()
-                                    .file_name()
-                                    .map(|n| n.to_string_lossy().into_owned())
-                                    .unwrap_or_else(|| node.name.to_string())
-                            } else {
-                                node.name.to_string()
-                            }),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(theme::MUTED))
-                            .text_ellipsis_start()
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .child(tree.path_of(current).display().to_string()),
-                    ),
+                    .child(render_breadcrumb(tree, current, cx)),
             )
             .child(
                 div()
@@ -394,55 +435,41 @@ impl LegaApp {
                             .child(format!("{} file", format_count(node.file_count))),
                     ),
             )
+            .child(self.render_view_toggle(cx))
             .child(
                 button("new-scan", "Pindai ulang", false).on_click(cx.listener(Self::new_scan)),
             );
 
-        let list: AnyElement = if child_count == 0 {
+        let content: AnyElement = if node.children.is_empty() || node.size == 0 {
             div()
-                .flex_1()
+                .size_full()
                 .flex()
                 .items_center()
                 .justify_center()
                 .text_color(rgb(theme::MUTED))
                 .child(if node.incomplete {
                     "Lega tidak punya izin untuk membuka folder ini."
-                } else {
+                } else if node.children.is_empty() {
                     "Folder ini kosong."
+                } else {
+                    "Isi folder ini tidak memakan ruang disk."
                 })
                 .into_any_element()
         } else {
-            uniform_list(
-                "entries",
-                child_count,
-                cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
-                    let Phase::Done { result, current } = &this.phase else {
-                        return Vec::new();
-                    };
-                    let tree = &result.tree;
-                    let node = tree.node(*current);
-                    range
-                        .filter_map(|ix| node.children.get(ix).map(|&id| (ix, id)))
-                        .map(|(ix, id)| render_row(tree, id, ix, parent_size, cx))
-                        .collect()
-                }),
-            )
-            .track_scroll(&self.list_scroll)
-            .flex_1()
-            .into_any_element()
+            match self.view {
+                ViewMode::Treemap => {
+                    treemap_view::render(tree, current, self.hovered, window, cx)
+                }
+                ViewMode::List => self.render_list(node.children.len(), node.size, cx),
+            }
         };
 
-        let mut footer = vec![format!(
-            "{} file dipindai dalam {:.1} detik",
-            format_count(tree.node(Tree::ROOT).file_count),
-            result.elapsed.as_secs_f32()
-        )];
-        if result.skipped_count > 0 {
-            footer.push(format!(
-                "{} lokasi dilewati (tanpa izin akses)",
-                format_count(result.skipped_count)
-            ));
-        }
+        let body = div()
+            .flex_1()
+            .relative()
+            .overflow_hidden()
+            .child(content)
+            .when(self.show_skipped, |el| el.child(self.render_skipped_panel(result, cx)));
 
         div()
             .flex_1()
@@ -450,19 +477,288 @@ impl LegaApp {
             .flex_col()
             .overflow_hidden()
             .child(header)
-            .child(list)
+            .child(body)
+            .child(self.render_footer(result, current, cx))
+            .into_any_element()
+    }
+
+    fn render_view_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let tab = |id: &'static str, label: &'static str, mode: ViewMode, active: bool| {
+            div()
+                .id(id)
+                .px_3()
+                .py_1()
+                .rounded_md()
+                .cursor_pointer()
+                .when(active, |el| {
+                    el.bg(rgb(theme::SURFACE_HOVER))
+                        .font_weight(FontWeight::MEDIUM)
+                })
+                .when(!active, |el| {
+                    el.text_color(rgb(theme::MUTED))
+                        .hover(|s| s.text_color(rgb(theme::TEXT)))
+                })
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.set_view(mode, cx)))
+                .child(label)
+        };
+        div()
+            .flex()
+            .p(px(3.))
+            .gap_1()
+            .rounded_lg()
+            .bg(rgb(theme::SURFACE))
+            .border_1()
+            .border_color(rgb(theme::BORDER))
+            .child(tab(
+                "view-treemap",
+                "Treemap",
+                ViewMode::Treemap,
+                self.view == ViewMode::Treemap,
+            ))
+            .child(tab(
+                "view-list",
+                "Daftar",
+                ViewMode::List,
+                self.view == ViewMode::List,
+            ))
+    }
+
+    fn render_list(&self, child_count: usize, parent_size: u64, cx: &mut Context<Self>) -> AnyElement {
+        let parent_size = parent_size.max(1);
+        uniform_list(
+            "entries",
+            child_count,
+            cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
+                let Phase::Done { result, current } = &this.phase else {
+                    return Vec::new();
+                };
+                let tree = &result.tree;
+                let node = tree.node(*current);
+                range
+                    .filter_map(|ix| node.children.get(ix).map(|&id| (ix, id)))
+                    .map(|(ix, id)| render_row(tree, id, ix, parent_size, cx))
+                    .collect()
+            }),
+        )
+        .track_scroll(&self.list_scroll)
+        .size_full()
+        .into_any_element()
+    }
+
+    fn render_footer(&self, result: &ScanResult, current: NodeId, cx: &mut Context<Self>) -> AnyElement {
+        let tree = &result.tree;
+        let left: AnyElement = match self.hovered {
+            Some(id) => {
+                let node = tree.node(id);
+                let parent_size = tree.node(current).size.max(1);
+                let rel = tree.path_of(id);
+                let rel = rel.strip_prefix(tree.path_of(current)).unwrap_or(&rel).to_path_buf();
+                div()
+                    .flex()
+                    .gap_2()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .text_color(rgb(theme::TEXT))
+                            .font_weight(FontWeight::MEDIUM)
+                            .whitespace_nowrap()
+                            .child(format_size(node.size)),
+                    )
+                    .child(
+                        div()
+                            .whitespace_nowrap()
+                            .child(format!("{:.1}%", node.size as f64 * 100. / parent_size as f64)),
+                    )
+                    .child(
+                        div()
+                            .text_color(rgb(theme::TEXT))
+                            .truncate()
+                            .child(rel.display().to_string()),
+                    )
+                    .into_any_element()
+            }
+            _ => div()
+                .child(format!(
+                    "{} file dipindai dalam {:.1} detik  ·  {}",
+                    format_count(tree.node(Tree::ROOT).file_count),
+                    result.elapsed.as_secs_f32(),
+                    match self.view {
+                        ViewMode::Treemap => "arahkan kursor ke kotak untuk melihat detail, klik untuk membuka",
+                        ViewMode::List => "klik folder untuk membuka",
+                    }
+                ))
+                .truncate()
+                .into_any_element(),
+        };
+
+        div()
+            .h(px(FOOTER_HEIGHT))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_4()
+            .px_4()
+            .border_t_1()
+            .border_color(rgb(theme::BORDER))
+            .text_xs()
+            .text_color(rgb(theme::MUTED))
+            .child(div().flex_1().overflow_hidden().child(left))
+            .when(result.skipped_count > 0, |el| {
+                el.child(
+                    div()
+                        .id("skipped-toggle")
+                        .flex_none()
+                        .cursor_pointer()
+                        .text_color(rgb(theme::WARN))
+                        .hover(|s| s.underline())
+                        .on_click(cx.listener(Self::toggle_skipped))
+                        .child(format!(
+                            "{} lokasi dilewati (tanpa izin akses)",
+                            format_count(result.skipped_count)
+                        )),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn render_skipped_panel(&self, result: &ScanResult, cx: &mut Context<Self>) -> AnyElement {
+        let root = result.tree.root_path();
+        let more = result.skipped_count.saturating_sub(result.skipped.len() as u64);
+        div()
+            .id("skipped-panel")
+            // Blok klik dan hover supaya tidak tembus ke treemap di belakang panel.
+            .occlude()
+            .absolute()
+            .top_0()
+            .right_0()
+            .bottom_0()
+            .w(px(460.))
+            .flex()
+            .flex_col()
+            .bg(rgb(theme::SURFACE))
+            .border_l_1()
+            .border_color(rgb(theme::BORDER))
+            .shadow_lg()
             .child(
                 div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_4()
+                    .py_3()
+                    .border_b_1()
+                    .border_color(rgb(theme::BORDER))
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Lokasi yang dilewati"),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(theme::MUTED))
+                                    .child("Lega tidak diizinkan membaca lokasi ini, jadi ukurannya tidak ikut dihitung."),
+                            ),
+                    )
+                    .child(
+                        button("close-skipped", "Tutup", false)
+                            .flex_none()
+                            .on_click(cx.listener(Self::toggle_skipped)),
+                    ),
+            )
+            .child(
+                div()
+                    .id("skipped-list")
+                    .flex_1()
+                    .overflow_y_scroll()
                     .px_4()
                     .py_2()
-                    .border_t_1()
-                    .border_color(rgb(theme::BORDER))
-                    .text_xs()
-                    .text_color(rgb(theme::MUTED))
-                    .child(footer.join("  ·  ")),
+                    .children(result.skipped.iter().map(|s| {
+                        let shown = s.path.strip_prefix(root).unwrap_or(&s.path);
+                        div()
+                            .py_1()
+                            .flex()
+                            .flex_col()
+                            .child(div().text_xs().truncate().child(shown.display().to_string()))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(s.reason.clone()),
+                            )
+                    }))
+                    .when(more > 0, |el| {
+                        el.child(
+                            div()
+                                .py_2()
+                                .text_xs()
+                                .text_color(rgb(theme::MUTED))
+                                .child(format!("…dan {} lokasi lainnya", format_count(more))),
+                        )
+                    }),
             )
             .into_any_element()
     }
+}
+
+fn render_breadcrumb(tree: &Tree, current: NodeId, cx: &mut Context<LegaApp>) -> impl IntoElement {
+    let chain = tree.ancestry(current);
+    // Kalau terlalu dalam: tampilkan root, "…", lalu tiga level terakhir.
+    let shown: Vec<Option<NodeId>> = if chain.len() > 5 {
+        let mut v = vec![Some(chain[0]), None];
+        v.extend(chain[chain.len() - 3..].iter().copied().map(Some));
+        v
+    } else {
+        chain.iter().copied().map(Some).collect()
+    };
+    let last = shown.len() - 1;
+
+    let mut row = div().flex().items_center().gap_1().overflow_hidden();
+    for (i, item) in shown.into_iter().enumerate() {
+        if i > 0 {
+            row = row.child(div().flex_none().text_color(rgb(theme::MUTED)).child("›"));
+        }
+        let Some(id) = item else {
+            row = row.child(div().flex_none().text_color(rgb(theme::MUTED)).child("…"));
+            continue;
+        };
+        let label = if id == Tree::ROOT {
+            root_label(tree)
+        } else {
+            tree.node(id).name.to_string()
+        };
+        let chip = div()
+            .id(("crumb", id as usize))
+            .px_1()
+            .rounded_sm()
+            .whitespace_nowrap()
+            .when(i == last, |el| el.font_weight(FontWeight::SEMIBOLD).truncate())
+            .when(i != last, |el| {
+                el.flex_none()
+                    .text_color(rgb(theme::MUTED))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(theme::SURFACE_HOVER)).text_color(rgb(theme::TEXT)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(id, cx)))
+            })
+            .child(label);
+        row = row.child(chip);
+    }
+    row
+}
+
+pub(crate) fn root_label(tree: &Tree) -> String {
+    let root = tree.root_path();
+    root.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| root.display().to_string())
 }
 
 fn render_row(
