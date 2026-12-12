@@ -201,9 +201,8 @@ mod tests {
                     Some(text) => {
                         let expected = placeholders(text);
                         if args != expected {
-                            problems.push(format!(
-                                "{name}: {key} butuh {expected:?}, diberi {args:?}"
-                            ));
+                            problems
+                                .push(format!("{name}: {key} butuh {expected:?}, diberi {args:?}"));
                         }
                     }
                 }

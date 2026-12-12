@@ -18,9 +18,7 @@ impl TrashError {
     pub fn message(&self) -> String {
         let trash = crate::app::trash_name();
         match self {
-            TrashError::Gone => {
-                t!("errors.trash_gone").into()
-            }
+            TrashError::Gone => t!("errors.trash_gone").into(),
             TrashError::Unreadable(detail) => t!("errors.trash_unreadable", detail),
             TrashError::NoPermission(detail) => t!("errors.trash_no_permission", detail),
             TrashError::Failed(detail) => t!("errors.trash_failed", trash, detail),
@@ -110,10 +108,11 @@ mod tests {
         #[cfg(target_os = "macos")]
         {
             let trash = std::env::home_dir().unwrap().join(".Trash");
-            let found = std::fs::read_dir(&trash)
-                .unwrap()
-                .flatten()
-                .find(|e| e.file_name().to_string_lossy().starts_with(&name[..name.len() - 4]));
+            let found = std::fs::read_dir(&trash).unwrap().flatten().find(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with(&name[..name.len() - 4])
+            });
             let found = found.expect("file tidak ditemukan di ~/.Trash");
             // Bersihkan file uji kita sendiri dari Trash.
             std::fs::remove_file(found.path()).unwrap();

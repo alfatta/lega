@@ -10,8 +10,8 @@ use gpui::{
 
 use super::{LegaApp, Phase, button, files_text, root_label};
 use crate::cleanup::{self, TrashError};
-use crate::theme;
 use crate::scan::{Kind, NodeId, ScanResult, Tree, format_count, format_size};
+use crate::theme;
 use crate::treemap_view::simple_tooltip;
 
 /// Nama tempat sampah di sistem ini.
@@ -60,14 +60,14 @@ impl LegaApp {
     }
 
     /// Buka dialog konfirmasi untuk membuang `id`.
-    pub(crate) fn request_trash(&mut self, id: NodeId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn request_trash(
+        &mut self,
+        id: NodeId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if id == Tree::ROOT {
-            self.show_toast(
-                t!("trash.cannot_trash_root")
-                .into(),
-                true,
-                cx,
-            );
+            self.show_toast(t!("trash.cannot_trash_root").into(), true, cx);
             return;
         }
         self.selected = Some(id);
@@ -146,11 +146,7 @@ impl LegaApp {
         }
         let trash = trash_name();
         match outcome {
-            Ok(()) => self.show_toast(
-                t!("trash.moved_toast", name, trash).into(),
-                false,
-                cx,
-            ),
+            Ok(()) => self.show_toast(t!("trash.moved_toast", name, trash).into(), false, cx),
             Err(err) => self.show_toast(err.message().into(), true, cx),
         }
         cx.notify();
@@ -208,11 +204,11 @@ impl LegaApp {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(t!("freed.freed", freed)),
                 )
-                .child(
-                    div()
-                        .text_color(hsla(0., 0., 1., 0.7))
-                        .child(t!("freed.items_in_trash", items, trash)),
-                )
+                .child(div().text_color(hsla(0., 0., 1., 0.7)).child(t!(
+                    "freed.items_in_trash",
+                    items,
+                    trash
+                )))
                 .into_any_element()
         })
     }
@@ -294,18 +290,19 @@ impl LegaApp {
                         ),
                 )
                 .when(is_dir, |el| {
-                    el.child(button("sel-open", t!("trash.open"), false).on_click(cx.listener(
-                        move |this, _: &ClickEvent, _, cx| this.navigate(id, cx),
-                    )))
+                    el.child(button("sel-open", t!("trash.open"), false).on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(id, cx)),
+                    ))
                 })
-                .child(button("sel-reveal", reveal_label(), false).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| this.reveal(id, cx),
-                )))
                 .child(
-                    danger_button("sel-trash", move_to_trash_label())
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                            this.request_trash(id, window, cx)
-                        })),
+                    button("sel-reveal", reveal_label(), false).on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| this.reveal(id, cx)),
+                    ),
+                )
+                .child(
+                    danger_button("sel-trash", move_to_trash_label()).on_click(cx.listener(
+                        move |this, _: &ClickEvent, window, cx| this.request_trash(id, window, cx),
+                    )),
                 )
                 .child(
                     div()
@@ -384,15 +381,10 @@ impl LegaApp {
                             ),
                     )
                     .when(is_dir, |el| {
-                        el.child(
-                            div()
-                                .text_xs()
-                                .text_color(theme::warn())
-                                .child({
-                                    let files = files_text(node.file_count);
-                                    t!("trash.confirm_folder_warning", files)
-                                }),
-                        )
+                        el.child(div().text_xs().text_color(theme::warn()).child({
+                            let files = files_text(node.file_count);
+                            t!("trash.confirm_folder_warning", files)
+                        }))
                     })
                     .child(
                         div()
@@ -417,7 +409,9 @@ impl LegaApp {
                     .child(
                         button("confirm-cancel", t!("common.cancel"), false)
                             .when(trashing, |b| b.opacity(0.4))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_trash(cx))),
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_trash(cx)),
+                            ),
                     )
                     .child(
                         danger_button(
@@ -429,7 +423,9 @@ impl LegaApp {
                             },
                         )
                         .when(trashing, |b| b.opacity(0.6))
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.confirm_trash(cx))),
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.confirm_trash(cx)),
+                        ),
                     ),
             );
 
@@ -477,7 +473,11 @@ impl LegaApp {
                         .rounded_lg()
                         .bg(theme::surface())
                         .border_1()
-                        .border_color(if toast.error { theme::danger() } else { theme::border() })
+                        .border_color(if toast.error {
+                            theme::danger()
+                        } else {
+                            theme::border()
+                        })
                         .shadow_lg()
                         .when(toast.error, |el| el.text_color(theme::danger()))
                         .child(toast.message.clone()),

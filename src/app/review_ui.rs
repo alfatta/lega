@@ -10,8 +10,8 @@ use gpui::{
 use super::cleanup_ui::{danger_button, trash_name};
 use super::duplicates_ui::centered_card;
 use super::{LegaApp, Phase, ViewMode, button, root_label};
-use crate::theme;
 use crate::scan::{NodeId, Tree, format_count, format_size};
+use crate::theme;
 use crate::treemap_view::category_color;
 
 const QUEUE_LEN: usize = 30;
@@ -118,11 +118,7 @@ impl LegaApp {
         let total = review.queue.len();
 
         if total == 0 {
-            return centered_card(
-                div()
-                    .text_color(theme::muted())
-                    .child(t!("review.none")),
-            );
+            return centered_card(div().text_color(theme::muted()).child(t!("review.none")));
         }
 
         let Some((pos, id)) = review.current(tree) else {
@@ -132,10 +128,18 @@ impl LegaApp {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(div().text_xl().font_weight(FontWeight::BOLD).child(t!("review.done_title")))
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(FontWeight::BOLD)
+                            .child(t!("review.done_title")),
+                    )
                     .child(div().text_color(theme::muted()).child({
-                        let (trashed, bytes, kept) =
-                            (format_count(trashed), format_size(bytes), format_count(kept));
+                        let (trashed, bytes, kept) = (
+                            format_count(trashed),
+                            format_size(bytes),
+                            format_count(kept),
+                        );
                         t!("review.done_body", total, trashed, bytes, kept)
                     }))
                     .child(
@@ -147,12 +151,14 @@ impl LegaApp {
                                 button("review-restart", t!("review.restart"), false)
                                     .on_click(cx.listener(Self::restart_review)),
                             )
-                            .child(button("review-done", t!("review.back_to_treemap"), true).on_click(
-                                cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.view = ViewMode::Treemap;
-                                    cx.notify();
-                                }),
-                            )),
+                            .child(
+                                button("review-done", t!("review.back_to_treemap"), true).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.view = ViewMode::Treemap;
+                                        cx.notify();
+                                    }),
+                                ),
+                            ),
                     ),
             );
         };
@@ -251,11 +257,9 @@ impl LegaApp {
                     .pb_6()
                     .flex()
                     .gap_2()
-                    .child(
-                        button("review-reveal", t!("common.show"), false).on_click(cx.listener(
-                            move |this, _: &ClickEvent, _, cx| this.reveal(id, cx),
-                        )),
-                    )
+                    .child(button("review-reveal", t!("common.show"), false).on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| this.reveal(id, cx)),
+                    ))
                     .child(div().flex_1())
                     .child(
                         danger_button(
@@ -271,8 +275,9 @@ impl LegaApp {
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.review_trash(cx))),
                     )
                     .child(
-                        button("review-keep", t!("review.keep"), true)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.review_keep(cx))),
+                        button("review-keep", t!("review.keep"), true).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.review_keep(cx)),
+                        ),
                     ),
             );
 
@@ -329,15 +334,10 @@ impl LegaApp {
             }))
             .child(progress)
             .child(card)
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(theme::muted())
-                    .child({
-                        let trash = trash_name();
-                        t!("review.shortcuts", trash)
-                    }),
-            )
+            .child(div().text_xs().text_color(theme::muted()).child({
+                let trash = trash_name();
+                t!("review.shortcuts", trash)
+            }))
             .into_any_element()
     }
 }
@@ -371,21 +371,21 @@ mod tests {
         let days = |d: u64| now - Duration::from_secs(86_400 * d + 60);
 
         with_lang(Lang::En, || {
-        assert_eq!(age_text(now), "today");
-        assert_eq!(age_text(days(1)), "yesterday");
-        assert_eq!(age_text(days(10)), "10 days ago");
-        assert_eq!(age_text(days(40)), "1 month ago");
-        assert_eq!(age_text(days(95)), "3 months ago");
-        assert_eq!(age_text(days(400)), "1 year ago");
-        assert_eq!(age_text(days(800)), "2 years ago");
+            assert_eq!(age_text(now), "today");
+            assert_eq!(age_text(days(1)), "yesterday");
+            assert_eq!(age_text(days(10)), "10 days ago");
+            assert_eq!(age_text(days(40)), "1 month ago");
+            assert_eq!(age_text(days(95)), "3 months ago");
+            assert_eq!(age_text(days(400)), "1 year ago");
+            assert_eq!(age_text(days(800)), "2 years ago");
         });
 
         with_lang(Lang::Id, || {
-        assert_eq!(age_text(now), "hari ini");
-        assert_eq!(age_text(days(1)), "kemarin");
-        assert_eq!(age_text(days(10)), "10 hari lalu");
-        assert_eq!(age_text(days(95)), "3 bulan lalu");
-        assert_eq!(age_text(days(800)), "2 tahun lalu");
+            assert_eq!(age_text(now), "hari ini");
+            assert_eq!(age_text(days(1)), "kemarin");
+            assert_eq!(age_text(days(10)), "10 hari lalu");
+            assert_eq!(age_text(days(95)), "3 bulan lalu");
+            assert_eq!(age_text(days(800)), "2 tahun lalu");
         });
     }
 }

@@ -7,9 +7,9 @@ use gpui::{AnyElement, ClickEvent, Context, FontWeight, Task, div, prelude::*, p
 
 use super::cleanup_ui::trash_name;
 use super::{LegaApp, Phase, button, root_label};
-use crate::theme;
 use crate::duplicates::{self, Candidate, Group};
 use crate::scan::{Tree, format_count, format_size};
+use crate::theme;
 use crate::treemap_view::category_color;
 
 const MAX_GROUPS_SHOWN: usize = 200;
@@ -118,15 +118,13 @@ impl LegaApp {
                             div()
                                 .flex()
                                 .justify_between()
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(if progress.is_cancelled() {
-                                            t!("common.cancelling")
-                                        } else {
-                                            t!("duplicates.comparing")
-                                        }),
-                                )
+                                .child(div().font_weight(FontWeight::SEMIBOLD).child(
+                                    if progress.is_cancelled() {
+                                        t!("common.cancelling")
+                                    } else {
+                                        t!("duplicates.comparing")
+                                    },
+                                ))
                                 .child(
                                     div()
                                         .text_color(theme::muted())
@@ -164,7 +162,12 @@ impl LegaApp {
         let live: Vec<Group> = groups
             .iter()
             .filter_map(|g| {
-                let ids: Vec<_> = g.ids.iter().copied().filter(|&id| !tree.is_removed(id)).collect();
+                let ids: Vec<_> = g
+                    .ids
+                    .iter()
+                    .copied()
+                    .filter(|&id| !tree.is_removed(id))
+                    .collect();
                 (ids.len() > 1).then_some(Group { size: g.size, ids })
             })
             .collect();
@@ -181,7 +184,11 @@ impl LegaApp {
                             .font_weight(FontWeight::BOLD)
                             .child(t!("duplicates.none_title")),
                     )
-                    .child(div().text_color(theme::muted()).child(t!("duplicates.none_body"))),
+                    .child(
+                        div()
+                            .text_color(theme::muted())
+                            .child(t!("duplicates.none_body")),
+                    ),
             );
         }
 
@@ -196,112 +203,129 @@ impl LegaApp {
             .gap_2()
             .border_b_1()
             .border_color(theme::border())
-            .child(
-                div()
-                    .text_lg()
-                    .font_weight(FontWeight::BOLD)
-                    .child({
-                        let wasted = format_size(wasted);
-                        t!("duplicates.can_save", wasted)
-                    }),
-            )
+            .child(div().text_lg().font_weight(FontWeight::BOLD).child({
+                let wasted = format_size(wasted);
+                t!("duplicates.can_save", wasted)
+            }))
             .child(div().text_color(theme::muted()).child({
                 let groups = format_count(live.len() as u64);
                 let trash = trash_name();
                 t!("duplicates.summary", groups, trash)
             }));
 
-        let list = div()
-            .id("dup-list")
-            .flex_1()
-            .overflow_y_scroll()
-            .p_4()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .children(live.into_iter().take(MAX_GROUPS_SHOWN).enumerate().map(|(gi, group)| {
-                let first = tree.node(group.ids[0]);
-                let header = div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_3()
-                    .py_2()
-                    .border_b_1()
-                    .border_color(theme::border())
-                    .child(
-                        div()
-                            .size(px(10.))
-                            .rounded_full()
-                            .bg(category_color(first.category, 0.5, false)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child(first.name.to_string()),
-                    )
-                    .child(div().flex_none().text_xs().text_color(theme::muted()).child({
-                        let (n, size) = (group.ids.len(), format_size(group.size));
-                        t!("duplicates.copies", n, size)
-                    }))
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme::warn())
-                            .child({
-                                let saved = format_size(group.wasted());
-                                t!("duplicates.group_saves", saved)
-                            }),
-                    );
+        let list =
+            div()
+                .id("dup-list")
+                .flex_1()
+                .overflow_y_scroll()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .children(live.into_iter().take(MAX_GROUPS_SHOWN).enumerate().map(
+                    |(gi, group)| {
+                        let first = tree.node(group.ids[0]);
+                        let header = div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_3()
+                            .py_2()
+                            .border_b_1()
+                            .border_color(theme::border())
+                            .child(div().size(px(10.)).rounded_full().bg(category_color(
+                                first.category,
+                                0.5,
+                                false,
+                            )))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .truncate()
+                                    .child(first.name.to_string()),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_xs()
+                                    .text_color(theme::muted())
+                                    .child({
+                                        let (n, size) = (group.ids.len(), format_size(group.size));
+                                        t!("duplicates.copies", n, size)
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme::warn())
+                                    .child({
+                                        let saved = format_size(group.wasted());
+                                        t!("duplicates.group_saves", saved)
+                                    }),
+                            );
 
-                let rows = group.ids.iter().enumerate().map(|(ri, &id)| {
-                    let path = tree.path_of(id);
-                    let shown = path.strip_prefix(&root).unwrap_or(&path).display().to_string();
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .px_3()
-                        .py_1p5()
-                        .child(
+                        let rows = group.ids.iter().enumerate().map(|(ri, &id)| {
+                            let path = tree.path_of(id);
+                            let shown = path
+                                .strip_prefix(&root)
+                                .unwrap_or(&path)
+                                .display()
+                                .to_string();
                             div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_xs()
-                                .text_ellipsis_start()
-                                .whitespace_nowrap()
-                                .overflow_hidden()
-                                .child(shown),
-                        )
-                        .child(
-                            small_button(("dup-reveal", gi * 1000 + ri), t!("common.show"), false).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| this.reveal(id, cx)),
-                            ),
-                        )
-                        .child(
-                            small_button(("dup-trash", gi * 1000 + ri), t!("common.trash_short"), true).on_click(
-                                cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                    this.request_trash(id, window, cx)
-                                }),
-                            ),
-                        )
-                });
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .px_3()
+                                .py_1p5()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .text_xs()
+                                        .text_ellipsis_start()
+                                        .whitespace_nowrap()
+                                        .overflow_hidden()
+                                        .child(shown),
+                                )
+                                .child(
+                                    small_button(
+                                        ("dup-reveal", gi * 1000 + ri),
+                                        t!("common.show"),
+                                        false,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _: &ClickEvent, _, cx| this.reveal(id, cx),
+                                    )),
+                                )
+                                .child(
+                                    small_button(
+                                        ("dup-trash", gi * 1000 + ri),
+                                        t!("common.trash_short"),
+                                        true,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _: &ClickEvent, window, cx| {
+                                            this.request_trash(id, window, cx)
+                                        },
+                                    )),
+                                )
+                        });
 
-                div()
-                    .flex()
-                    .flex_col()
-                    .rounded_lg()
-                    .bg(theme::surface())
-                    .border_1()
-                    .border_color(theme::border())
-                    .child(header)
-                    .children(rows)
-            }));
+                        div()
+                            .flex()
+                            .flex_col()
+                            .rounded_lg()
+                            .bg(theme::surface())
+                            .border_1()
+                            .border_color(theme::border())
+                            .child(header)
+                            .children(rows)
+                    },
+                ));
 
         div()
             .size_full()

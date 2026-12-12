@@ -1,6 +1,8 @@
 //! Panel Pengaturan: tema dan bahasa.
 
-use gpui::{AnyElement, ClickEvent, Context, FontWeight, KeyDownEvent, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, ClickEvent, Context, FontWeight, KeyDownEvent, Window, div, prelude::*, px,
+};
 
 use super::{LegaApp, button};
 use crate::settings::{self, LangPref, Settings, ThemePref};
@@ -40,7 +42,9 @@ impl LegaApp {
                 t!("settings.title").into(),
                 vec!["⌘,".into()],
             ))
-            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.open_settings(window, cx)))
+            .on_click(
+                cx.listener(|this, _: &ClickEvent, window, cx| this.open_settings(window, cx)),
+            )
             .child("⚙")
     }
 
@@ -76,7 +80,11 @@ impl LegaApp {
 
         let saved_at = Settings::path().map(|p| {
             let shown = std::env::home_dir()
-                .and_then(|home| p.strip_prefix(home).ok().map(|r| format!("~/{}", r.display())))
+                .and_then(|home| {
+                    p.strip_prefix(home)
+                        .ok()
+                        .map(|r| format!("~/{}", r.display()))
+                })
                 .unwrap_or_else(|| p.display().to_string());
             let shown = shown.as_str();
             t!("settings.file_location", shown)
@@ -122,7 +130,9 @@ impl LegaApp {
                     .child(
                         button("settings-close", t!("common.close"), false)
                             .flex_none()
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_settings(cx))),
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.close_settings(cx)),
+                            ),
                     ),
             );
 
@@ -186,7 +196,8 @@ fn segmented<T: Copy + PartialEq + 'static, const N: usize>(
                 .rounded_md()
                 .cursor_pointer()
                 .when(is_active, |el| {
-                    el.bg(theme::surface_hover()).font_weight(FontWeight::MEDIUM)
+                    el.bg(theme::surface_hover())
+                        .font_weight(FontWeight::MEDIUM)
                 })
                 .when(!is_active, |el| {
                     el.text_color(theme::muted())

@@ -10,9 +10,9 @@ use gpui::{
 };
 
 use crate::app::{FOOTER_HEIGHT, HEADER_HEIGHT, LEGEND_HEIGHT, LegaApp, files_text, root_label};
-use crate::theme;
 use crate::category::Category;
 use crate::scan::{Kind, NodeId, Tree, format_count, format_size};
+use crate::theme;
 use crate::treemap::{Rect, squarify};
 
 const PADDING: f32 = 8.;
@@ -25,12 +25,14 @@ const MAX_NESTED_ITEMS: usize = 48;
 const MIN_TOP_AREA: f32 = 18. * 18.;
 const MIN_NESTED_AREA: f32 = 10. * 10.;
 
-
 #[derive(Clone, Copy)]
 enum Entry {
     Node(NodeId),
     /// Gabungan item kecil yang tidak muat digambar satu per satu.
-    Rest { count: usize, size: u64 },
+    Rest {
+        count: usize,
+        size: u64,
+    },
 }
 
 impl Entry {
@@ -43,7 +45,13 @@ impl Entry {
 }
 
 /// Susun isi `parent` ke dalam `bounds`.
-fn layout(tree: &Tree, parent: NodeId, bounds: Rect, max_items: usize, min_area: f32) -> Vec<(Entry, Rect)> {
+fn layout(
+    tree: &Tree,
+    parent: NodeId,
+    bounds: Rect,
+    max_items: usize,
+    min_area: f32,
+) -> Vec<(Entry, Rect)> {
     let node = tree.node(parent);
     let total = node.size.max(1) as f64;
     let area = (bounds.w * bounds.h) as f64;
@@ -162,7 +170,11 @@ fn render_top_tile(
     let is_hovered = ctx.hovered == Some(id);
     // Variasi kecerahan supaya kotak bersebelahan dengan jenis sama tetap terbedakan.
     let shade = (ix % 3) as f32 * 0.025;
-    let base = category_color(node.category, if is_dir { 0.24 } else { 0.38 } + shade, is_hovered);
+    let base = category_color(
+        node.category,
+        if is_dir { 0.24 } else { 0.38 } + shade,
+        is_hovered,
+    );
     let show_label = inner.w >= 44. && inner.h >= 18.;
     let nested_area = inner.inset(GAP + 1., LABEL_HEIGHT, GAP + 1., GAP + 1.);
     let show_nested = is_dir && nested_area.w >= 40. && nested_area.h >= 30.;
@@ -171,7 +183,9 @@ fn render_top_tile(
         .id(("tile", id as usize))
         .bg(base)
         .cursor_pointer()
-        .when(ctx.selected == Some(id), |el| el.border_2().border_color(gpui::white()))
+        .when(ctx.selected == Some(id), |el| {
+            el.border_2().border_color(gpui::white())
+        })
         // Folder: klik untuk membuka. File: klik untuk memilih.
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             if is_dir {
@@ -180,9 +194,10 @@ fn render_top_tile(
                 this.select(id, cx)
             }
         }))
-        .on_mouse_down(MouseButton::Right, cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-            this.select(id, cx)
-        }))
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |this, _: &MouseDownEvent, _, cx| this.select(id, cx)),
+        )
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
             if *hovered {
                 this.set_hovered(Some(id), cx);
@@ -194,7 +209,12 @@ fn render_top_tile(
 
     if show_nested {
         // Header berisi nama folder, lalu isinya di bawah.
-        tile = tile.child(label_bar(node.name.to_string(), node.size, LABEL_HEIGHT, inner.w));
+        tile = tile.child(label_bar(
+            node.name.to_string(),
+            node.size,
+            LABEL_HEIGHT,
+            inner.w,
+        ));
         let nested_ctx = TileCtx {
             parent_size: ctx.parent_size,
             parent_name: ctx.parent_name.clone(),
@@ -205,7 +225,15 @@ fn render_top_tile(
             .into_iter()
             .enumerate()
         {
-            tile = tile.child(render_nested_tile(tree, id, sub, r, sub_ix, &nested_ctx, cx));
+            tile = tile.child(render_nested_tile(
+                tree,
+                id,
+                sub,
+                r,
+                sub_ix,
+                &nested_ctx,
+                cx,
+            ));
         }
     } else if show_label {
         tile = tile.child(centered_label(node.name.to_string(), node.size, inner));
@@ -240,10 +268,7 @@ fn render_nested_tile(
                 .bg(hsla(0., 0., 0.30, 0.5))
                 .tooltip(simple_tooltip(
                     t!("treemap.more_small_items", count),
-                    vec![
-                        format_size(size),
-                        t!("treemap.click_open_folder").into(),
-                    ],
+                    vec![format_size(size), t!("treemap.click_open_folder").into()],
                 ))
                 .when(inner.w >= 50. && inner.h >= 16., |el| {
                     el.child(small_text(format!("+{count}"), inner))
@@ -258,7 +283,9 @@ fn render_nested_tile(
     let lightness = 0.40 + (ix % 3) as f32 * 0.03;
     tile.id(("nested", id as usize))
         .bg(category_color(node.category, lightness, is_hovered))
-        .when(ctx.selected == Some(id), |el| el.border_2().border_color(gpui::white()))
+        .when(ctx.selected == Some(id), |el| {
+            el.border_2().border_color(gpui::white())
+        })
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
             if is_dir {
@@ -267,10 +294,13 @@ fn render_nested_tile(
                 this.select(id, cx)
             }
         }))
-        .on_mouse_down(MouseButton::Right, cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-            cx.stop_propagation();
-            this.select(id, cx)
-        }))
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                this.select(id, cx)
+            }),
+        )
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
             if *hovered {
                 this.set_hovered(Some(id), cx);
@@ -304,8 +334,7 @@ fn rest_tile(
             t!("treemap.more_small_items", count = n),
             vec![
                 format!("{}  ·  {pct:.1}%", format_size(size)),
-                t!("treemap.click_see_list")
-                .into(),
+                t!("treemap.click_see_list").into(),
             ],
         ))
         .when(inner.w >= 44. && inner.h >= 18., |el| {
@@ -320,7 +349,12 @@ fn this_hovered_is(this: &LegaApp, id: NodeId) -> bool {
 
 pub(crate) fn category_color(category: Category, lightness: f32, hovered: bool) -> Hsla {
     let (hue, sat) = category.hue_sat();
-    hsla(hue, sat, if hovered { lightness + 0.10 } else { lightness }, 1.)
+    hsla(
+        hue,
+        sat,
+        if hovered { lightness + 0.10 } else { lightness },
+        1.,
+    )
 }
 
 fn label_bar(name: String, size: u64, height: f32, width: f32) -> impl IntoElement {
@@ -405,7 +439,12 @@ fn tooltip_for(
     let node = tree.node(id);
     let pct = node.size as f64 * 100. / ctx.parent_size as f64;
     let (size, parent) = (format_size(node.size), &ctx.parent_name);
-    let mut lines = vec![t!("treemap.tooltip_share", size, pct = format!("{pct:.1}"), parent)];
+    let mut lines = vec![t!(
+        "treemap.tooltip_share",
+        size,
+        pct = format!("{pct:.1}"),
+        parent
+    )];
     match node.kind {
         Kind::Dir => {
             let files = files_text(node.file_count);
@@ -413,10 +452,7 @@ fn tooltip_for(
             if node.incomplete {
                 lines.push(t!("treemap.partial_read").into());
             }
-            lines.push(
-                t!("treemap.click_open_or_select")
-                    .into(),
-            );
+            lines.push(t!("treemap.click_open_or_select").into());
         }
         Kind::Symlink => lines.push(t!("treemap.alias_click_select").into()),
         _ => lines.push(t!("treemap.click_select").into()),

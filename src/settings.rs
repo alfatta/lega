@@ -63,7 +63,10 @@ impl Settings {
     fn load_from(path: &Path) -> Self {
         match std::fs::read_to_string(path) {
             Ok(text) => toml::from_str(&text).unwrap_or_else(|err| {
-                eprintln!("lega: {} tidak terbaca, pakai bawaan: {err}", path.display());
+                eprintln!(
+                    "lega: {} tidak terbaca, pakai bawaan: {err}",
+                    path.display()
+                );
                 Self::default()
             }),
             Err(_) => Self::default(),
@@ -71,8 +74,8 @@ impl Settings {
     }
 
     pub fn save(&self) -> io::Result<()> {
-        let path = Self::path()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "config dir"))?;
+        let path =
+            Self::path().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "config dir"))?;
         self.save_to(&path)
     }
 

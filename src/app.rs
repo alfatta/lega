@@ -9,8 +9,8 @@ use gpui::{
     relative, rgb, uniform_list,
 };
 
-use crate::scan::{self, Kind, NodeId, Progress, ScanResult, Tree, format_count, format_size};
 use crate::category::Category;
+use crate::scan::{self, Kind, NodeId, Progress, ScanResult, Tree, format_count, format_size};
 use crate::settings::Settings;
 use crate::theme;
 use crate::treemap_view::{self, category_color};
@@ -327,11 +327,7 @@ impl LegaApp {
             .justify_center()
             .gap_3()
             .child(div().text_3xl().font_weight(FontWeight::BOLD).child("Lega"))
-            .child(
-                div()
-                    .text_color(theme::muted())
-                    .child(t!("idle.tagline")),
-            )
+            .child(div().text_color(theme::muted()).child(t!("idle.tagline")))
             .child(
                 div()
                     .mt_4()
@@ -391,16 +387,20 @@ impl LegaApp {
                         div()
                             .flex()
                             .justify_between()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child(if cancelling {
-                                t!("common.cancelling")
-                            } else {
-                                t!("scan.scanning")
-                            }))
                             .child(
                                 div()
-                                    .text_color(theme::muted())
-                                    .child(format!("{}:{:02}", secs / 60, secs % 60)),
-                            ),
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(if cancelling {
+                                        t!("common.cancelling")
+                                    } else {
+                                        t!("scan.scanning")
+                                    }),
+                            )
+                            .child(div().text_color(theme::muted()).child(format!(
+                                "{}:{:02}",
+                                secs / 60,
+                                secs % 60
+                            ))),
                     )
                     .child(
                         div()
@@ -478,22 +478,32 @@ impl LegaApp {
             .border_b_1()
             .border_color(theme::border())
             // Ruang untuk tombol jendela macOS; sekaligus area untuk menggeser jendela.
-            .child(drag_area("drag-left").w(px(TRAFFIC_LIGHT_SPACE)).h_full())
+            .child(
+                drag_area("drag-left")
+                    .flex_none()
+                    .w(px(TRAFFIC_LIGHT_SPACE))
+                    .h_full(),
+            )
             .child(
                 button("up", t!("header.up"), false)
+                    .flex_none()
                     .when(at_root, |b| b.opacity(0.4))
                     .on_click(cx.listener(Self::go_up)),
             )
             .child(
+                // Kalau sempit, potong dari kiri supaya folder yang sedang dibuka tetap terlihat.
                 div()
                     .flex_shrink(1.)
                     .min_w_0()
                     .overflow_hidden()
+                    .flex()
+                    .justify_end()
                     .child(render_breadcrumb(tree, current, cx)),
             )
             .child(drag_area("drag-mid").flex_1().h_full())
             .child(
                 div()
+                    .flex_none()
                     .flex()
                     .flex_col()
                     .items_end()
@@ -514,6 +524,7 @@ impl LegaApp {
             .child(self.render_view_toggle(cx))
             .child(
                 button("new-scan", t!("header.new_scan"), false)
+                    .flex_none()
                     .on_click(cx.listener(Self::new_scan)),
             )
             .child(self.settings_button(cx));
@@ -546,7 +557,11 @@ impl LegaApp {
                     current,
                     self.hovered,
                     self.selected,
-                    if action_bar.is_some() { ACTION_BAR_HEIGHT } else { 0. },
+                    if action_bar.is_some() {
+                        ACTION_BAR_HEIGHT
+                    } else {
+                        0.
+                    },
                     window,
                     cx,
                 ),
@@ -559,7 +574,9 @@ impl LegaApp {
             .relative()
             .overflow_hidden()
             .child(content)
-            .when(self.show_skipped, |el| el.child(self.render_skipped_panel(result, cx)));
+            .when(self.show_skipped, |el| {
+                el.child(self.render_skipped_panel(result, cx))
+            });
 
         div()
             .flex_1()
@@ -596,6 +613,7 @@ impl LegaApp {
                 .child(label)
         };
         div()
+            .flex_none()
             .flex()
             .p(px(3.))
             .gap_1()
@@ -629,7 +647,12 @@ impl LegaApp {
             ))
     }
 
-    fn render_list(&self, child_count: usize, parent_size: u64, cx: &mut Context<Self>) -> AnyElement {
+    fn render_list(
+        &self,
+        child_count: usize,
+        parent_size: u64,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let parent_size = parent_size.max(1);
         uniform_list(
             "entries",
@@ -651,14 +674,22 @@ impl LegaApp {
         .into_any_element()
     }
 
-    fn render_footer(&self, result: &ScanResult, current: NodeId, cx: &mut Context<Self>) -> AnyElement {
+    fn render_footer(
+        &self,
+        result: &ScanResult,
+        current: NodeId,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let tree = &result.tree;
         let left: AnyElement = match self.hovered {
             Some(id) => {
                 let node = tree.node(id);
                 let parent_size = tree.node(current).size.max(1);
                 let rel = tree.path_of(id);
-                let rel = rel.strip_prefix(tree.path_of(current)).unwrap_or(&rel).to_path_buf();
+                let rel = rel
+                    .strip_prefix(tree.path_of(current))
+                    .unwrap_or(&rel)
+                    .to_path_buf();
                 div()
                     .flex()
                     .gap_2()
@@ -670,11 +701,10 @@ impl LegaApp {
                             .whitespace_nowrap()
                             .child(format_size(node.size)),
                     )
-                    .child(
-                        div()
-                            .whitespace_nowrap()
-                            .child(format!("{:.1}%", node.size as f64 * 100. / parent_size as f64)),
-                    )
+                    .child(div().whitespace_nowrap().child(format!(
+                        "{:.1}%",
+                        node.size as f64 * 100. / parent_size as f64
+                    )))
                     .child(
                         div()
                             .text_color(theme::text())
@@ -732,7 +762,9 @@ impl LegaApp {
 
     fn render_skipped_panel(&self, result: &ScanResult, cx: &mut Context<Self>) -> AnyElement {
         let root = result.tree.root_path();
-        let more = result.skipped_count.saturating_sub(result.skipped.len() as u64);
+        let more = result
+            .skipped_count
+            .saturating_sub(result.skipped.len() as u64);
         div()
             .id("skipped-panel")
             // Blok klik dan hover supaya tidak tembus ke treemap di belakang panel.
@@ -795,7 +827,12 @@ impl LegaApp {
                             .py_1()
                             .flex()
                             .flex_col()
-                            .child(div().text_xs().truncate().child(shown.display().to_string()))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .truncate()
+                                    .child(shown.display().to_string()),
+                            )
                             .child(
                                 div()
                                     .text_xs()
@@ -804,16 +841,10 @@ impl LegaApp {
                             )
                     }))
                     .when(more > 0, |el| {
-                        el.child(
-                            div()
-                                .py_2()
-                                .text_xs()
-                                .text_color(theme::muted())
-                                .child({
-                                    let n = format_count(more);
-                                    t!("skipped.more", n)
-                                }),
-                        )
+                        el.child(div().py_2().text_xs().text_color(theme::muted()).child({
+                            let n = format_count(more);
+                            t!("skipped.more", n)
+                        }))
                     }),
             )
             .into_any_element()
@@ -832,7 +863,7 @@ fn render_breadcrumb(tree: &Tree, current: NodeId, cx: &mut Context<LegaApp>) ->
     };
     let last = shown.len() - 1;
 
-    let mut row = div().flex().items_center().gap_1().overflow_hidden();
+    let mut row = div().flex_none().flex().items_center().gap_1();
     for (i, item) in shown.into_iter().enumerate() {
         if i > 0 {
             row = row.child(div().flex_none().text_color(theme::muted()).child("›"));
@@ -851,10 +882,10 @@ fn render_breadcrumb(tree: &Tree, current: NodeId, cx: &mut Context<LegaApp>) ->
             .px_1()
             .rounded_sm()
             .whitespace_nowrap()
-            .when(i == last, |el| el.font_weight(FontWeight::SEMIBOLD).truncate())
+            .flex_none()
+            .when(i == last, |el| el.font_weight(FontWeight::SEMIBOLD))
             .when(i != last, |el| {
-                el.flex_none()
-                    .text_color(theme::muted())
+                el.text_color(theme::muted())
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::surface_hover()).text_color(theme::text()))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(id, cx)))
@@ -901,15 +932,11 @@ fn render_legend(tree: &Tree, current: NodeId) -> impl IntoElement {
                         .bg(category_color(cat, 0.5, false)),
                 )
                 .child(div().child(cat.label()))
-                .child(
-                    div()
-                        .text_color(theme::muted())
-                        .child(if pct >= 1. {
-                            format!("{pct:.0}%")
-                        } else {
-                            "<1%".into()
-                        }),
-                )
+                .child(div().text_color(theme::muted()).child(if pct >= 1. {
+                    format!("{pct:.0}%")
+                } else {
+                    "<1%".into()
+                }))
         }))
 }
 
@@ -981,7 +1008,12 @@ fn render_row(
                 .overflow_hidden()
                 .child(div().truncate().child(node.name.to_string()))
                 .when(node.incomplete, |el| {
-                    el.child(div().text_xs().text_color(theme::warn()).child(t!("list.partial")))
+                    el.child(
+                        div()
+                            .text_xs()
+                            .text_color(theme::warn())
+                            .child(t!("list.partial")),
+                    )
                 })
                 .child(
                     div()
@@ -1003,7 +1035,11 @@ fn render_row(
                         .h_full()
                         .w(relative(fraction.clamp(0., 1.)))
                         .rounded_full()
-                        .bg(if fraction > 0.5 { theme::danger() } else { theme::accent() }),
+                        .bg(if fraction > 0.5 {
+                            theme::danger()
+                        } else {
+                            theme::accent()
+                        }),
                 ),
         )
         .child(
@@ -1099,12 +1135,7 @@ fn stat(label: &'static str, value: String) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
-        .child(
-            div()
-                .text_xs()
-                .text_color(theme::muted())
-                .child(label),
-        )
+        .child(div().text_xs().text_color(theme::muted()).child(label))
         .child(
             div()
                 .text_xl()
