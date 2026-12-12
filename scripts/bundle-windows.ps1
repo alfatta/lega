@@ -26,7 +26,8 @@ Write-Host "==> Packaging $zip"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 Copy-Item "target\release\lega.exe" $exe -Force
 if (Test-Path $zip) { Remove-Item $zip }
-Compress-Archive -Path $exe -DestinationPath $zip
+# Apache-2.0 asks for the license and notice to travel with the binary.
+Compress-Archive -Path $exe, "LICENSE", "NOTICE" -DestinationPath $zip
 
 Write-Host "==> Done"
 Get-Item $exe, $zip | Format-Table Name, @{ Label = "Size (MB)"; Expression = { "{0:N1}" -f ($_.Length / 1MB) } }

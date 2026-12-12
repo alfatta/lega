@@ -214,3 +214,7 @@ assets/                     icons
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, guidelines and the commit
 message format. AI coding agents should also read [AGENTS.md](AGENTS.md).
 
+## License
+
+Lega is licensed under the [Apache License, Version 2.0](LICENSE).
+Copyright 2026 Alfatta Rezqa Winnersyah; see [NOTICE](NOTICE).

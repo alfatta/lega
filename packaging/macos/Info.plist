@@ -32,5 +32,7 @@
     <string>Lega membaca ukuran file di folder Documents untuk menampilkannya di peta disk.</string>
     <key>NSDownloadsFolderUsageDescription</key>
     <string>Lega membaca ukuran file di folder Downloads untuk menampilkannya di peta disk.</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright 2026 Alfatta Rezqa Winnersyah. Apache-2.0.</string>
 </dict>
 </plist>

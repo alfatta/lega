@@ -141,6 +141,13 @@ zip, and opens a **draft** GitHub Release with both attached. Check the draft,
 write the release notes, and publish it. Bump `version` in `Cargo.toml` before
 tagging so the file names match.
 
+## License
+
+Lega is licensed under the [Apache License, Version 2.0](LICENSE). By
+submitting a contribution, you agree that it is licensed under the same terms,
+as described in section 5 of the license. Keep the [NOTICE](NOTICE) file intact
+when you redistribute Lega.
+
 ## Reporting bugs
 
 Open an issue with your OS and version, what you did, what you expected, and

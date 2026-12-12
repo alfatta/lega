@@ -30,6 +30,9 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
+# Apache-2.0 asks for the license and notice to travel with the binary.
+cp LICENSE NOTICE "$APP/Contents/Resources/"
+
 # Ad-hoc signature: enough for the app to run on Apple Silicon.
 # Not notarized, so users must right-click > Open the first time.
 codesign --force --deep --sign - "$APP"

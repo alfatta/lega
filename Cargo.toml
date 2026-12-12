@@ -2,6 +2,8 @@
 name = "lega"
 version = "0.1.0"
 edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/alfatta/lega"
 description = "Disk space visualizer: see what fills your disk, then clean it up safely"
 
 [dependencies]

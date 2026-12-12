@@ -16,7 +16,11 @@ fn main() {
         .set_icon("packaging/windows/lega.ico")
         .set("ProductName", "Lega")
         .set("FileDescription", "Lega")
-        .set("OriginalFilename", "Lega.exe");
+        .set("OriginalFilename", "Lega.exe")
+        .set(
+            "LegalCopyright",
+            "Copyright 2026 Alfatta Rezqa Winnersyah. Apache-2.0.",
+        );
     if let Err(err) = resource.compile() {
         panic!("failed to embed the Windows resources: {err}");
     }
