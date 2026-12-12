@@ -4,12 +4,13 @@ use std::time::SystemTime;
 
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, KeyDownEvent, Window, div, prelude::*, px,
-    relative, rgb,
+    relative,
 };
 
-use super::cleanup_ui::{TRASH, danger_button};
+use super::cleanup_ui::{danger_button, trash_name};
 use super::duplicates_ui::centered_card;
-use super::{LegaApp, Phase, ViewMode, button, root_label, theme};
+use super::{LegaApp, Phase, ViewMode, button, root_label};
+use crate::theme;
 use crate::scan::{NodeId, Tree, format_count, format_size};
 use crate::treemap_view::category_color;
 
@@ -119,8 +120,8 @@ impl LegaApp {
         if total == 0 {
             return centered_card(
                 div()
-                    .text_color(rgb(theme::MUTED))
-                    .child("Tidak ada file 1 MB ke atas untuk ditinjau."),
+                    .text_color(theme::muted())
+                    .child(t!("review.none")),
             );
         }
 
@@ -131,23 +132,22 @@ impl LegaApp {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(div().text_xl().font_weight(FontWeight::BOLD).child("Selesai!"))
-                    .child(div().text_color(rgb(theme::MUTED)).child(format!(
-                        "Kamu sudah meninjau {total} file terbesar: {} dibuang ({}) dan {} disimpan.",
-                        format_count(trashed),
-                        format_size(bytes),
-                        format_count(kept)
-                    )))
+                    .child(div().text_xl().font_weight(FontWeight::BOLD).child(t!("review.done_title")))
+                    .child(div().text_color(theme::muted()).child({
+                        let (trashed, bytes, kept) =
+                            (format_count(trashed), format_size(bytes), format_count(kept));
+                        t!("review.done_body", total, trashed, bytes, kept)
+                    }))
                     .child(
                         div()
                             .flex()
                             .justify_end()
                             .gap_2()
                             .child(
-                                button("review-restart", "Tinjau lagi", false)
+                                button("review-restart", t!("review.restart"), false)
                                     .on_click(cx.listener(Self::restart_review)),
                             )
-                            .child(button("review-done", "Kembali ke Treemap", true).on_click(
+                            .child(button("review-done", t!("review.back_to_treemap"), true).on_click(
                                 cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.view = ViewMode::Treemap;
                                     cx.notify();
@@ -178,9 +178,9 @@ impl LegaApp {
             .flex_col()
             .rounded_xl()
             .overflow_hidden()
-            .bg(rgb(theme::SURFACE))
+            .bg(theme::surface())
             .border_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(theme::border())
             .shadow_lg()
             // Pita warna jenis file.
             .child(
@@ -223,22 +223,22 @@ impl LegaApp {
                                     .font_weight(FontWeight::BOLD)
                                     .child(format_size(node.size)),
                             )
-                            .child(div().text_color(rgb(theme::MUTED)).child(format!(
-                                "{share:.1}% dari seluruh {}",
-                                root_label(tree)
-                            ))),
+                            .child(div().text_color(theme::muted()).child({
+                                let root = root_label(tree);
+                                t!("review.share_of_root", share = format!("{share:.1}"), root)
+                            })),
                     )
                     .when_some(modified, |el, m| {
                         el.child(
                             div()
-                                .text_color(rgb(theme::MUTED))
-                                .child(format!("Terakhir diubah {m}")),
+                                .text_color(theme::muted())
+                                .child(t!("review.last_modified", m)),
                         )
                     })
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(theme::muted())
                             .text_ellipsis_start()
                             .whitespace_nowrap()
                             .overflow_hidden()
@@ -252,7 +252,7 @@ impl LegaApp {
                     .flex()
                     .gap_2()
                     .child(
-                        button("review-reveal", "Tampilkan", false).on_click(cx.listener(
+                        button("review-reveal", t!("common.show"), false).on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| this.reveal(id, cx),
                         )),
                     )
@@ -261,16 +261,17 @@ impl LegaApp {
                         danger_button(
                             "review-trash",
                             if trashing {
-                                "Memindahkan…".to_string()
+                                t!("common.moving").to_string()
                             } else {
-                                format!("Buang ke {TRASH}")
+                                let trash = trash_name();
+                                t!("review.trash", trash)
                             },
                         )
                         .when(trashing, |b| b.opacity(0.6))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.review_trash(cx))),
                     )
                     .child(
-                        button("review-keep", "Simpan", true)
+                        button("review-keep", t!("review.keep"), true)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.review_keep(cx))),
                     ),
             );
@@ -285,26 +286,25 @@ impl LegaApp {
                     .flex()
                     .justify_between()
                     .text_xs()
-                    .text_color(rgb(theme::MUTED))
-                    .child(format!("File terbesar {position} dari {total}"))
-                    .child(format!(
-                        "{} disimpan · {} dibuang",
-                        format_count(kept),
-                        format_count(trashed)
-                    )),
+                    .text_color(theme::muted())
+                    .child(t!("review.position", position, total))
+                    .child({
+                        let (kept, trashed) = (format_count(kept), format_count(trashed));
+                        t!("review.tally", kept, trashed)
+                    }),
             )
             .child(
                 div()
                     .h(px(4.))
                     .w_full()
                     .rounded_full()
-                    .bg(rgb(theme::BORDER))
+                    .bg(theme::border())
                     .child(
                         div()
                             .h_full()
                             .w(relative((position - 1) as f32 / total as f32))
                             .rounded_full()
-                            .bg(rgb(theme::ACCENT)),
+                            .bg(theme::accent()),
                     ),
             );
 
@@ -318,7 +318,7 @@ impl LegaApp {
             .gap_4()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
-                if this.confirm.is_some() {
+                if this.confirm.is_some() || this.show_settings {
                     return;
                 }
                 match ev.keystroke.key.as_str() {
@@ -332,10 +332,11 @@ impl LegaApp {
             .child(
                 div()
                     .text_xs()
-                    .text_color(rgb(theme::MUTED))
-                    .child(format!(
-                        "Pintasan: → atau S untuk simpan, ⌫ atau B untuk buang ke {TRASH}"
-                    )),
+                    .text_color(theme::muted())
+                    .child({
+                        let trash = trash_name();
+                        t!("review.shortcuts", trash)
+                    }),
             )
             .into_any_element()
     }
@@ -343,15 +344,18 @@ impl LegaApp {
 
 fn age_text(time: SystemTime) -> String {
     let Ok(age) = SystemTime::now().duration_since(time) else {
-        return "baru saja".into();
+        return t!("age.just_now").into();
     };
     let days = age.as_secs() / 86_400;
+    let (months, years) = (days / 30, days / 365);
     match days {
-        0 => "hari ini".into(),
-        1 => "kemarin".into(),
-        2..=30 => format!("{days} hari lalu"),
-        31..=364 => format!("{} bulan lalu", days / 30),
-        _ => format!("{} tahun lalu", days / 365),
+        0 => t!("age.today").into(),
+        1 => t!("age.yesterday").into(),
+        2..=30 => t!("age.days", days),
+        31..=59 => t!("age.one_month").into(),
+        60..=364 => t!("age.months", months),
+        365..=729 => t!("age.one_year").into(),
+        _ => t!("age.years", years),
     }
 }
 
@@ -362,11 +366,26 @@ mod tests {
 
     #[test]
     fn ages() {
+        use crate::i18n::{Lang, with_lang};
         let now = SystemTime::now();
+        let days = |d: u64| now - Duration::from_secs(86_400 * d + 60);
+
+        with_lang(Lang::En, || {
+        assert_eq!(age_text(now), "today");
+        assert_eq!(age_text(days(1)), "yesterday");
+        assert_eq!(age_text(days(10)), "10 days ago");
+        assert_eq!(age_text(days(40)), "1 month ago");
+        assert_eq!(age_text(days(95)), "3 months ago");
+        assert_eq!(age_text(days(400)), "1 year ago");
+        assert_eq!(age_text(days(800)), "2 years ago");
+        });
+
+        with_lang(Lang::Id, || {
         assert_eq!(age_text(now), "hari ini");
-        assert_eq!(age_text(now - Duration::from_secs(86_400 + 60)), "kemarin");
-        assert_eq!(age_text(now - Duration::from_secs(86_400 * 10)), "10 hari lalu");
-        assert_eq!(age_text(now - Duration::from_secs(86_400 * 95)), "3 bulan lalu");
-        assert_eq!(age_text(now - Duration::from_secs(86_400 * 800)), "2 tahun lalu");
+        assert_eq!(age_text(days(1)), "kemarin");
+        assert_eq!(age_text(days(10)), "10 hari lalu");
+        assert_eq!(age_text(days(95)), "3 bulan lalu");
+        assert_eq!(age_text(days(800)), "2 tahun lalu");
+        });
     }
 }

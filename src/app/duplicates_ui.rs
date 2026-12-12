@@ -3,10 +3,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{AnyElement, ClickEvent, Context, FontWeight, Task, div, prelude::*, px, relative, rgb};
+use gpui::{AnyElement, ClickEvent, Context, FontWeight, Task, div, prelude::*, px, relative};
 
-use super::cleanup_ui::TRASH;
-use super::{LegaApp, Phase, button, root_label, theme};
+use super::cleanup_ui::trash_name;
+use super::{LegaApp, Phase, button, root_label};
+use crate::theme;
 use crate::duplicates::{self, Candidate, Group};
 use crate::scan::{Tree, format_count, format_size};
 use crate::treemap_view::category_color;
@@ -93,17 +94,15 @@ impl LegaApp {
                         div()
                             .text_lg()
                             .font_weight(FontWeight::BOLD)
-                            .child("Cari file kembar"),
+                            .child(t!("duplicates.title")),
                     )
-                    .child(div().text_color(rgb(theme::MUTED)).child(format!(
-                        "Lega membandingkan isi semua file berukuran 1 MB ke atas di “{}”. \
-                         File yang isinya sama persis dikelompokkan, jadi kamu bisa membuang \
-                         salinan yang tidak perlu.",
-                        root_label(tree)
-                    )))
+                    .child(div().text_color(theme::muted()).child({
+                        let root = root_label(tree);
+                        t!("duplicates.description", root)
+                    }))
                     .child(
                         div().flex().justify_end().child(
-                            button("dup-start", "Mulai cari", true)
+                            button("dup-start", t!("duplicates.start"), true)
                                 .on_click(cx.listener(Self::start_duplicates)),
                         ),
                     ),
@@ -123,14 +122,14 @@ impl LegaApp {
                                     div()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child(if progress.is_cancelled() {
-                                            "Membatalkan…"
+                                            t!("common.cancelling")
                                         } else {
-                                            "Membandingkan isi file…"
+                                            t!("duplicates.comparing")
                                         }),
                                 )
                                 .child(
                                     div()
-                                        .text_color(rgb(theme::MUTED))
+                                        .text_color(theme::muted())
                                         .child(format!("{:.0}%", fraction * 100.)),
                                 ),
                         )
@@ -139,18 +138,18 @@ impl LegaApp {
                                 .h(px(6.))
                                 .w_full()
                                 .rounded_full()
-                                .bg(rgb(theme::BORDER))
+                                .bg(theme::border())
                                 .child(
                                     div()
                                         .h_full()
                                         .w(relative(fraction))
                                         .rounded_full()
-                                        .bg(rgb(theme::ACCENT)),
+                                        .bg(theme::accent()),
                                 ),
                         )
                         .child(
                             div().flex().justify_end().child(
-                                button("dup-cancel", "Batal", false)
+                                button("dup-cancel", t!("common.cancel"), false)
                                     .on_click(cx.listener(Self::cancel_duplicates)),
                             ),
                         ),
@@ -180,11 +179,9 @@ impl LegaApp {
                         div()
                             .text_lg()
                             .font_weight(FontWeight::BOLD)
-                            .child("Tidak ada file kembar"),
+                            .child(t!("duplicates.none_title")),
                     )
-                    .child(div().text_color(rgb(theme::MUTED)).child(
-                        "Tidak ditemukan file 1 MB ke atas yang isinya sama persis.",
-                    )),
+                    .child(div().text_color(theme::muted()).child(t!("duplicates.none_body"))),
             );
         }
 
@@ -198,17 +195,21 @@ impl LegaApp {
             .items_baseline()
             .gap_2()
             .border_b_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(theme::border())
             .child(
                 div()
                     .text_lg()
                     .font_weight(FontWeight::BOLD)
-                    .child(format!("{} bisa dihemat", format_size(wasted))),
+                    .child({
+                        let wasted = format_size(wasted);
+                        t!("duplicates.can_save", wasted)
+                    }),
             )
-            .child(div().text_color(rgb(theme::MUTED)).child(format!(
-                "dari {} kelompok file kembar. Sisakan satu salinan, buang sisanya ke {TRASH}.",
-                format_count(live.len() as u64)
-            )));
+            .child(div().text_color(theme::muted()).child({
+                let groups = format_count(live.len() as u64);
+                let trash = trash_name();
+                t!("duplicates.summary", groups, trash)
+            }));
 
         let list = div()
             .id("dup-list")
@@ -227,7 +228,7 @@ impl LegaApp {
                     .px_3()
                     .py_2()
                     .border_b_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(theme::border())
                     .child(
                         div()
                             .size(px(10.))
@@ -242,18 +243,20 @@ impl LegaApp {
                             .truncate()
                             .child(first.name.to_string()),
                     )
-                    .child(div().flex_none().text_xs().text_color(rgb(theme::MUTED)).child(format!(
-                        "{} salinan × {}",
-                        group.ids.len(),
-                        format_size(group.size)
-                    )))
+                    .child(div().flex_none().text_xs().text_color(theme::muted()).child({
+                        let (n, size) = (group.ids.len(), format_size(group.size));
+                        t!("duplicates.copies", n, size)
+                    }))
                     .child(
                         div()
                             .flex_none()
                             .text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::WARN))
-                            .child(format!("hemat {}", format_size(group.wasted()))),
+                            .text_color(theme::warn())
+                            .child({
+                                let saved = format_size(group.wasted());
+                                t!("duplicates.group_saves", saved)
+                            }),
                     );
 
                 let rows = group.ids.iter().enumerate().map(|(ri, &id)| {
@@ -276,12 +279,12 @@ impl LegaApp {
                                 .child(shown),
                         )
                         .child(
-                            small_button(("dup-reveal", gi * 1000 + ri), "Tampilkan", false).on_click(
+                            small_button(("dup-reveal", gi * 1000 + ri), t!("common.show"), false).on_click(
                                 cx.listener(move |this, _: &ClickEvent, _, cx| this.reveal(id, cx)),
                             ),
                         )
                         .child(
-                            small_button(("dup-trash", gi * 1000 + ri), "Buang", true).on_click(
+                            small_button(("dup-trash", gi * 1000 + ri), t!("common.trash_short"), true).on_click(
                                 cx.listener(move |this, _: &ClickEvent, window, cx| {
                                     this.request_trash(id, window, cx)
                                 }),
@@ -293,9 +296,9 @@ impl LegaApp {
                     .flex()
                     .flex_col()
                     .rounded_lg()
-                    .bg(rgb(theme::SURFACE))
+                    .bg(theme::surface())
                     .border_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(theme::border())
                     .child(header)
                     .children(rows)
             }));
@@ -321,9 +324,9 @@ pub(crate) fn centered_card(content: impl IntoElement) -> AnyElement {
                 .w(px(500.))
                 .p_6()
                 .rounded_lg()
-                .bg(rgb(theme::SURFACE))
+                .bg(theme::surface())
                 .border_1()
-                .border_color(rgb(theme::BORDER))
+                .border_color(theme::border())
                 .child(content),
         )
         .into_any_element()
@@ -343,8 +346,8 @@ pub(crate) fn small_button(
         .text_xs()
         .cursor_pointer()
         .border_1()
-        .border_color(rgb(theme::BORDER))
-        .when(danger, |b| b.text_color(rgb(theme::DANGER)))
-        .hover(|s| s.bg(rgb(theme::SURFACE_HOVER)))
+        .border_color(theme::border())
+        .when(danger, |b| b.text_color(theme::danger()))
+        .hover(|s| s.bg(theme::surface_hover()))
         .child(label)
 }

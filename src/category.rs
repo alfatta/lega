@@ -58,13 +58,13 @@ impl Category {
 
     pub fn label(self) -> &'static str {
         match self {
-            Category::Video => "Video",
-            Category::Image => "Gambar",
-            Category::Audio => "Audio",
-            Category::Document => "Dokumen",
-            Category::Archive => "Arsip & installer",
-            Category::Code => "Aplikasi & kode",
-            Category::Other => "Lainnya",
+            Category::Video => t!("category.video"),
+            Category::Image => t!("category.images"),
+            Category::Audio => t!("category.audio"),
+            Category::Document => t!("category.documents"),
+            Category::Archive => t!("category.archives"),
+            Category::Code => t!("category.apps"),
+            Category::Other => t!("category.other"),
         }
     }
 

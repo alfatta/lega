@@ -6,10 +6,11 @@
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, FontWeight, Hsla, MouseButton, MouseDownEvent,
-    SharedString, Window, div, hsla, prelude::*, px, rgb,
+    SharedString, Window, div, hsla, prelude::*, px,
 };
 
-use crate::app::{FOOTER_HEIGHT, HEADER_HEIGHT, LEGEND_HEIGHT, LegaApp, root_label, theme};
+use crate::app::{FOOTER_HEIGHT, HEADER_HEIGHT, LEGEND_HEIGHT, LegaApp, files_text, root_label};
+use crate::theme;
 use crate::category::Category;
 use crate::scan::{Kind, NodeId, Tree, format_count, format_size};
 use crate::treemap::{Rect, squarify};
@@ -238,8 +239,11 @@ fn render_nested_tile(
                 .id(("nested-rest", parent as usize * 64 + ix))
                 .bg(hsla(0., 0., 0.30, 0.5))
                 .tooltip(simple_tooltip(
-                    format!("{count} item kecil lainnya"),
-                    vec![format_size(size), "Klik untuk membuka folder ini".into()],
+                    t!("treemap.more_small_items", count),
+                    vec![
+                        format_size(size),
+                        t!("treemap.click_open_folder").into(),
+                    ],
                 ))
                 .when(inner.w >= 50. && inner.h >= 16., |el| {
                     el.child(small_text(format!("+{count}"), inner))
@@ -291,19 +295,21 @@ fn rest_tile(
     cx: &mut Context<LegaApp>,
 ) -> AnyElement {
     let pct = size as f64 * 100. / ctx.parent_size as f64;
-    tile.bg(hsla(0., 0., 0.22, 1.))
+    let n = format_count(count as u64);
+    tile.bg(theme::rest_tile(false))
         .cursor_pointer()
-        .hover(|s| s.bg(hsla(0., 0., 0.28, 1.)))
+        .hover(|s| s.bg(theme::rest_tile(true)))
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.show_list(cx)))
         .tooltip(simple_tooltip(
-            format!("{} item kecil lainnya", format_count(count as u64)),
+            t!("treemap.more_small_items", count = n),
             vec![
                 format!("{}  ·  {pct:.1}%", format_size(size)),
-                "Klik untuk melihat semuanya di tampilan Daftar".into(),
+                t!("treemap.click_see_list")
+                .into(),
             ],
         ))
         .when(inner.w >= 44. && inner.h >= 18., |el| {
-            el.child(centered_label(format!("+{} lainnya", format_count(count as u64)), size, inner))
+            el.child(centered_label(t!("treemap.more_label", n), size, inner))
         })
         .into_any_element()
 }
@@ -398,17 +404,22 @@ fn tooltip_for(
 ) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
     let node = tree.node(id);
     let pct = node.size as f64 * 100. / ctx.parent_size as f64;
-    let mut lines = vec![format!("{}  ·  {pct:.1}% dari {}", format_size(node.size), ctx.parent_name)];
+    let (size, parent) = (format_size(node.size), &ctx.parent_name);
+    let mut lines = vec![t!("treemap.tooltip_share", size, pct = format!("{pct:.1}"), parent)];
     match node.kind {
         Kind::Dir => {
-            lines.push(format!("Folder, {} file", format_count(node.file_count)));
+            let files = files_text(node.file_count);
+            lines.push(t!("treemap.folder_files", files));
             if node.incomplete {
-                lines.push("Sebagian isinya tidak bisa dibaca".into());
+                lines.push(t!("treemap.partial_read").into());
             }
-            lines.push("Klik untuk membuka, klik kanan untuk memilih".into());
+            lines.push(
+                t!("treemap.click_open_or_select")
+                    .into(),
+            );
         }
-        Kind::Symlink => lines.push("Pintasan. Klik untuk memilih".into()),
-        _ => lines.push("Klik untuk memilih".into()),
+        Kind::Symlink => lines.push(t!("treemap.alias_click_select").into()),
+        _ => lines.push(t!("treemap.click_select").into()),
     }
     simple_tooltip(node.name.to_string(), lines)
 }
@@ -440,12 +451,12 @@ impl Render for Tooltip {
             .px_3()
             .py_2()
             .rounded_md()
-            .bg(rgb(theme::SURFACE))
+            .bg(theme::surface())
             .border_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(theme::border())
             .shadow_lg()
             .text_xs()
-            .text_color(rgb(theme::TEXT))
+            .text_color(theme::text())
             .flex()
             .flex_col()
             .gap_0p5()
@@ -458,7 +469,7 @@ impl Render for Tooltip {
             .children(
                 self.lines
                     .iter()
-                    .map(|l| div().text_color(rgb(theme::MUTED)).child(l.clone())),
+                    .map(|l| div().text_color(theme::muted()).child(l.clone())),
             )
     }
 }

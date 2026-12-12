@@ -199,10 +199,32 @@ impl Progress {
 }
 
 #[derive(Debug)]
-#[allow(dead_code)] // ditampilkan di UI pada tahap berikutnya
 pub struct Skipped {
     pub path: PathBuf,
-    pub reason: String,
+    pub reason: SkipReason,
+}
+
+/// Kenapa sebuah lokasi dilewati. Teksnya dibuat saat ditampilkan, supaya
+/// ikut bahasa yang aktif.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SkipReason {
+    NoPermission,
+    /// Terhapus selagi dipindai.
+    Gone,
+    Other(String),
+}
+
+impl SkipReason {
+    pub fn label(&self) -> String {
+        match self {
+            SkipReason::NoPermission => t!("skipped.reason_no_permission").into(),
+            SkipReason::Gone => t!("skipped.reason_gone")
+            .into(),
+            SkipReason::Other(detail) => {
+                t!("skipped.reason_other", detail)
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -241,7 +263,7 @@ struct EntryInfo {
     /// Jangan dimasukkan ke pohon (duplikat atau folder yang dikecualikan).
     exclude: bool,
     /// Metadata gagal dibaca.
-    error: Option<String>,
+    error: Option<SkipReason>,
 }
 
 type Walk = WalkDirGeneric<((), EntryInfo)>;
@@ -351,7 +373,7 @@ impl SkipLog {
     fn record(
         &mut self,
         path: PathBuf,
-        reason: String,
+        reason: SkipReason,
         nodes: &mut [Node],
         dir_ids: &HashMap<PathBuf, NodeId>,
         progress: &Progress,
@@ -377,16 +399,17 @@ impl SkipLog {
 }
 
 /// Alasan dalam bahasa sehari-hari untuk ditampilkan ke pengguna.
-fn friendly_reason(err: &io::Error) -> String {
+fn friendly_reason(err: &io::Error) -> SkipReason {
     match err.kind() {
-        io::ErrorKind::PermissionDenied => "Tidak ada izin akses".into(),
-        io::ErrorKind::NotFound => "Sudah tidak ada (terhapus saat dipindai)".into(),
-        _ => format!("Tidak bisa dibaca ({err})"),
+        io::ErrorKind::PermissionDenied => SkipReason::NoPermission,
+        io::ErrorKind::NotFound => SkipReason::Gone,
+        _ => SkipReason::Other(err.to_string()),
     }
 }
 
-fn friendly_jwalk_reason(err: &jwalk::Error) -> String {
-    err.io_error().map_or_else(|| err.to_string(), friendly_reason)
+fn friendly_jwalk_reason(err: &jwalk::Error) -> SkipReason {
+    err.io_error()
+        .map_or_else(|| SkipReason::Other(err.to_string()), friendly_reason)
 }
 
 /// Menandai `finished` saat scan selesai, termasuk kalau keluar lewat error.
@@ -406,7 +429,7 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
     let root = root.canonicalize()?;
     let root_md = fs::metadata(&root)?;
     if !root_md.is_dir() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "bukan folder"));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, t!("errors.not_a_folder")));
     }
 
     let seen = Arc::new(Seen::default());
@@ -599,13 +622,14 @@ pub fn format_size(bytes: u64) -> String {
     }
 }
 
-/// 1234567 -> "1.234.567"
+/// 1234567 -> "1.234.567" (Indonesia) atau "1,234,567" (Inggris).
 pub fn format_count(n: u64) -> String {
+    let sep = t!("format.thousands_sep");
     let s = n.to_string();
     let mut out = String::with_capacity(s.len() + s.len() / 3);
     for (i, ch) in s.chars().enumerate() {
         if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push('.');
+            out.push_str(sep);
         }
         out.push(ch);
     }
@@ -822,7 +846,9 @@ mod tests {
         assert_eq!(format_size(1_500), "1.5 KB");
         assert_eq!(format_size(250_000_000), "250 MB");
         assert_eq!(format_size(12_300_000_000), "12.3 GB");
-        assert_eq!(format_count(1234567), "1.234.567");
+        use crate::i18n::{Lang, with_lang};
+        with_lang(Lang::Id, || assert_eq!(format_count(1234567), "1.234.567"));
+        with_lang(Lang::En, || assert_eq!(format_count(1234567), "1,234,567"));
         assert_eq!(format_count(999), "999");
     }
 }

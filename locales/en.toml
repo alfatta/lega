@@ -1,0 +1,163 @@
+# Teks Lega: English.
+# Setiap key di sini harus ada juga di file bahasa lain (dicek oleh `cargo test`).
+# {nama} diisi nilai dari kode; jangan diterjemahkan, boleh dipindah posisinya.
+
+[common]
+cancel = "Cancel"
+close = "Close"
+show = "Show"
+trash_short = "Trash"
+cancelling = "Cancelling…"
+moving = "Moving…"
+files_one = "1 file"
+files = "{count} files"
+
+[menu]
+settings = "Settings…"
+quit = "Quit Lega"
+
+[idle]
+tagline = "See what's filling up your disk."
+scan_home = "Scan Home folder"
+pick_folder = "Choose another folder…"
+
+[scan]
+pick_prompt = "Scan"
+cancelled = "Scan cancelled."
+failed = "Couldn't scan: {err}"
+scanning = "Scanning…"
+size = "Size"
+files = "Files"
+folders = "Folders"
+skipped = "Skipped"
+
+[header]
+up = "↑ Up"
+view_treemap = "Treemap"
+view_list = "List"
+view_duplicates = "Duplicates"
+view_review = "Review"
+new_scan = "New scan"
+
+[folder]
+no_permission = "Lega doesn't have permission to open this folder."
+empty = "This folder is empty."
+zero_size = "Nothing in this folder takes up disk space."
+
+[footer]
+hint_treemap = "hover a box for details, click to open"
+hint_list = "click a folder to open it"
+hint_duplicates = "duplicates are searched across the whole scanned folder"
+hint_review = "largest files across the whole scanned folder"
+summary = "{files} files scanned in {secs} s  ·  {hint}"
+skipped = "{n} locations skipped (no access)"
+
+[treemap]
+more_small_items = "{count} more small items"
+click_open_folder = "Click to open this folder"
+click_see_list = "Click to see them all in the List view"
+more_label = "+{n} more"
+tooltip_share = "{size}  ·  {pct}% of {parent}"
+partial_read = "Some contents couldn't be read"
+click_open_or_select = "Click to open, right-click to select"
+alias_click_select = "Alias. Click to select"
+click_select = "Click to select"
+folder_files = "Folder, {files}"
+
+[list]
+alias = "alias"
+partial = "partial"
+
+[category]
+video = "Video"
+images = "Images"
+audio = "Audio"
+documents = "Documents"
+archives = "Archives & installers"
+apps = "Apps & code"
+other = "Other"
+
+[skipped]
+title = "Skipped locations"
+description = "Lega isn't allowed to read these locations, so their size isn't counted."
+more = "…and {n} more"
+reason_no_permission = "No access permission"
+reason_gone = "No longer exists (deleted during the scan)"
+reason_other = "Couldn't be read ({detail})"
+
+[trash]
+name_generic = "Trash"
+reveal_finder = "Show in Finder"
+reveal_explorer = "Show in Explorer"
+reveal_other = "Open containing folder"
+cannot_trash_root = "The scanned folder itself can't be trashed from here."
+moved_toast = "Moved “{name}” to the {trash}."
+open = "Open"
+confirm_title = "Move to the {trash}?"
+confirm_folder_warning = "This folder contains {files}. They will all be moved."
+confirm_body = "You can still restore it from the {trash} if you change your mind. The space is only freed once the {trash} is emptied."
+move_to = "Move to {trash}"
+
+[freed]
+tooltip_title = "{freed} moved to the {trash}"
+items = "{items} items"
+tooltip_emptied = "The space is only freed once the {trash} is emptied."
+tooltip_restore = "Until then, items can still be restored from the {trash}."
+freed = "{freed} freed"
+items_in_trash = "{items} items in {trash}"
+
+[duplicates]
+title = "Find duplicate files"
+description = "Lega compares the contents of every file of 1 MB or more in “{root}”. Files with exactly the same contents are grouped, so you can trash the copies you don't need."
+start = "Start search"
+comparing = "Comparing file contents…"
+none_title = "No duplicates found"
+none_body = "No files of 1 MB or more have exactly the same contents."
+can_save = "{wasted} can be saved"
+summary = "across {groups} groups of duplicates. Keep one copy and move the rest to the {trash}."
+copies = "{n} copies × {size}"
+group_saves = "save {saved}"
+
+[review]
+none = "There are no files of 1 MB or more to review."
+done_title = "All done!"
+done_body = "You reviewed the {total} largest files: {trashed} trashed ({bytes}) and {kept} kept."
+restart = "Review again"
+back_to_treemap = "Back to Treemap"
+share_of_root = "{share}% of all of {root}"
+last_modified = "Last modified {m}"
+trash = "Move to {trash}"
+keep = "Keep"
+position = "Largest file {position} of {total}"
+tally = "{kept} kept · {trashed} trashed"
+shortcuts = "Shortcuts: → or S to keep, ⌫ or B to move to the {trash}"
+
+[age]
+just_now = "just now"
+today = "today"
+yesterday = "yesterday"
+days = "{days} days ago"
+one_month = "1 month ago"
+months = "{months} months ago"
+one_year = "1 year ago"
+years = "{years} years ago"
+
+[settings]
+title = "Settings"
+system = "System"
+theme_light = "Light"
+theme_dark = "Dark"
+file_location = "Settings file: {shown}"
+theme = "Theme"
+language = "Language"
+
+[errors]
+trash_gone = "This item no longer exists on disk."
+trash_unreadable = "This item can't be read: {detail}"
+trash_no_permission = "No permission to move this item. ({detail})"
+trash_failed = "Couldn't move to the {trash}. ({detail})"
+trash_earlier = "{err} (earlier: {first})"
+not_a_folder = "not a folder"
+
+[format]
+thousands_sep = ","

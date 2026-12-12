@@ -4,20 +4,44 @@
 use std::io;
 use std::path::Path;
 
-/// Pindahkan `path` ke Trash. Mengembalikan pesan yang bisa dibaca orang awam kalau gagal.
-pub fn move_to_trash(path: &Path) -> Result<(), String> {
+#[derive(Debug)]
+pub enum TrashError {
+    /// Item sudah tidak ada di disk.
+    Gone,
+    Unreadable(String),
+    NoPermission(String),
+    Failed(String),
+}
+
+impl TrashError {
+    /// Pesan yang bisa dibaca orang awam, dalam bahasa yang aktif.
+    pub fn message(&self) -> String {
+        let trash = crate::app::trash_name();
+        match self {
+            TrashError::Gone => {
+                t!("errors.trash_gone").into()
+            }
+            TrashError::Unreadable(detail) => t!("errors.trash_unreadable", detail),
+            TrashError::NoPermission(detail) => t!("errors.trash_no_permission", detail),
+            TrashError::Failed(detail) => t!("errors.trash_failed", trash, detail),
+        }
+    }
+}
+
+/// Pindahkan `path` ke Trash.
+pub fn move_to_trash(path: &Path) -> Result<(), TrashError> {
     if let Err(err) = path.symlink_metadata() {
         return Err(if err.kind() == io::ErrorKind::NotFound {
-            "Item ini sudah tidak ada di disk.".into()
+            TrashError::Gone
         } else {
-            format!("Item ini tidak bisa dibaca: {err}")
+            TrashError::Unreadable(err.to_string())
         });
     }
     trash_platform(path)
 }
 
 #[cfg(target_os = "macos")]
-fn trash_platform(path: &Path) -> Result<(), String> {
+fn trash_platform(path: &Path) -> Result<(), TrashError> {
     use trash::TrashContext;
     use trash::macos::{DeleteMethod, TrashContextExtMacos};
 
@@ -43,19 +67,19 @@ fn trash_platform(path: &Path) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn trash_platform(path: &Path) -> Result<(), String> {
+fn trash_platform(path: &Path) -> Result<(), TrashError> {
     trash::delete(path).map_err(|err| friendly(err, None))
 }
 
-fn friendly(err: trash::Error, earlier: Option<trash::Error>) -> String {
+fn friendly(err: trash::Error, earlier: Option<trash::Error>) -> TrashError {
     let detail = match earlier {
-        Some(first) => format!("{err} (sebelumnya: {first})"),
+        Some(first) => t!("errors.trash_earlier", err, first),
         None => err.to_string(),
     };
     if detail.to_lowercase().contains("permission") || detail.contains("not permitted") {
-        format!("Tidak ada izin untuk memindahkan item ini. ({detail})")
+        TrashError::NoPermission(detail)
     } else {
-        format!("Gagal memindahkan ke Trash. ({detail})")
+        TrashError::Failed(detail)
     }
 }
 
@@ -67,7 +91,7 @@ mod tests {
     fn missing_path_is_reported_not_panicking() {
         let dir = tempfile::tempdir().unwrap();
         let err = move_to_trash(&dir.path().join("tidak-ada.bin")).unwrap_err();
-        assert!(err.contains("sudah tidak ada"), "{err}");
+        assert!(matches!(err, TrashError::Gone), "{err:?}");
     }
 
     /// Benar-benar memindahkan file ke Trash milik pengguna, jadi tidak jalan otomatis.

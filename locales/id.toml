@@ -1,0 +1,163 @@
+# Teks Lega: Bahasa Indonesia.
+# Setiap key di sini harus ada juga di file bahasa lain (dicek oleh `cargo test`).
+# {nama} diisi nilai dari kode; jangan diterjemahkan, boleh dipindah posisinya.
+
+[common]
+cancel = "Batal"
+close = "Tutup"
+show = "Tampilkan"
+trash_short = "Buang"
+cancelling = "Membatalkan…"
+moving = "Memindahkan…"
+files_one = "1 file"
+files = "{count} file"
+
+[menu]
+settings = "Pengaturan…"
+quit = "Keluar dari Lega"
+
+[idle]
+tagline = "Lihat apa yang bikin disk kamu penuh."
+scan_home = "Pindai folder Home"
+pick_folder = "Pilih folder lain…"
+
+[scan]
+pick_prompt = "Pindai"
+cancelled = "Pemindaian dibatalkan."
+failed = "Gagal memindai: {err}"
+scanning = "Memindai…"
+size = "Ukuran"
+files = "File"
+folders = "Folder"
+skipped = "Dilewati"
+
+[header]
+up = "↑ Naik"
+view_treemap = "Treemap"
+view_list = "Daftar"
+view_duplicates = "Duplikat"
+view_review = "Review"
+new_scan = "Pindai ulang"
+
+[folder]
+no_permission = "Lega tidak punya izin untuk membuka folder ini."
+empty = "Folder ini kosong."
+zero_size = "Isi folder ini tidak memakan ruang disk."
+
+[footer]
+hint_treemap = "arahkan kursor ke kotak untuk melihat detail, klik untuk membuka"
+hint_list = "klik folder untuk membuka"
+hint_duplicates = "file kembar dicari di seluruh folder yang dipindai"
+hint_review = "file terbesar di seluruh folder yang dipindai"
+summary = "{files} file dipindai dalam {secs} detik  ·  {hint}"
+skipped = "{n} lokasi dilewati (tanpa izin akses)"
+
+[treemap]
+more_small_items = "{count} item kecil lainnya"
+click_open_folder = "Klik untuk membuka folder ini"
+click_see_list = "Klik untuk melihat semuanya di tampilan Daftar"
+more_label = "+{n} lainnya"
+tooltip_share = "{size}  ·  {pct}% dari {parent}"
+partial_read = "Sebagian isinya tidak bisa dibaca"
+click_open_or_select = "Klik untuk membuka, klik kanan untuk memilih"
+alias_click_select = "Pintasan. Klik untuk memilih"
+click_select = "Klik untuk memilih"
+folder_files = "Folder, {files}"
+
+[list]
+alias = "pintasan"
+partial = "sebagian"
+
+[category]
+video = "Video"
+images = "Gambar"
+audio = "Audio"
+documents = "Dokumen"
+archives = "Arsip & installer"
+apps = "Aplikasi & kode"
+other = "Lainnya"
+
+[skipped]
+title = "Lokasi yang dilewati"
+description = "Lega tidak diizinkan membaca lokasi ini, jadi ukurannya tidak ikut dihitung."
+more = "…dan {n} lokasi lainnya"
+reason_no_permission = "Tidak ada izin akses"
+reason_gone = "Sudah tidak ada (terhapus saat dipindai)"
+reason_other = "Tidak bisa dibaca ({detail})"
+
+[trash]
+name_generic = "Tempat Sampah"
+reveal_finder = "Tampilkan di Finder"
+reveal_explorer = "Tampilkan di Explorer"
+reveal_other = "Buka lokasinya"
+cannot_trash_root = "Folder yang sedang dipindai tidak bisa dibuang dari sini."
+moved_toast = "“{name}” dipindahkan ke {trash}."
+open = "Buka"
+confirm_title = "Pindahkan ke {trash}?"
+confirm_folder_warning = "Folder ini berisi {files}. Semuanya ikut dipindahkan."
+confirm_body = "Kamu masih bisa mengembalikannya dari {trash} kalau berubah pikiran. Ruangnya baru benar-benar kosong setelah {trash} dikosongkan."
+move_to = "Pindahkan ke {trash}"
+
+[freed]
+tooltip_title = "{freed} dipindahkan ke {trash}"
+items = "{items} item"
+tooltip_emptied = "Ruangnya benar-benar kosong setelah {trash} dikosongkan."
+tooltip_restore = "Selama belum dikosongkan, item masih bisa dikembalikan dari {trash}."
+freed = "{freed} dibebaskan"
+items_in_trash = "{items} item di {trash}"
+
+[duplicates]
+title = "Cari file kembar"
+description = "Lega membandingkan isi semua file berukuran 1 MB ke atas di “{root}”. File yang isinya sama persis dikelompokkan, jadi kamu bisa membuang salinan yang tidak perlu."
+start = "Mulai cari"
+comparing = "Membandingkan isi file…"
+none_title = "Tidak ada file kembar"
+none_body = "Tidak ditemukan file 1 MB ke atas yang isinya sama persis."
+can_save = "{wasted} bisa dihemat"
+summary = "dari {groups} kelompok file kembar. Sisakan satu salinan, buang sisanya ke {trash}."
+copies = "{n} salinan × {size}"
+group_saves = "hemat {saved}"
+
+[review]
+none = "Tidak ada file 1 MB ke atas untuk ditinjau."
+done_title = "Selesai!"
+done_body = "Kamu sudah meninjau {total} file terbesar: {trashed} dibuang ({bytes}) dan {kept} disimpan."
+restart = "Tinjau lagi"
+back_to_treemap = "Kembali ke Treemap"
+share_of_root = "{share}% dari seluruh {root}"
+last_modified = "Terakhir diubah {m}"
+trash = "Buang ke {trash}"
+keep = "Simpan"
+position = "File terbesar {position} dari {total}"
+tally = "{kept} disimpan · {trashed} dibuang"
+shortcuts = "Pintasan: → atau S untuk simpan, ⌫ atau B untuk buang ke {trash}"
+
+[age]
+just_now = "baru saja"
+today = "hari ini"
+yesterday = "kemarin"
+days = "{days} hari lalu"
+one_month = "1 bulan lalu"
+months = "{months} bulan lalu"
+one_year = "1 tahun lalu"
+years = "{years} tahun lalu"
+
+[settings]
+title = "Pengaturan"
+system = "Sistem"
+theme_light = "Terang"
+theme_dark = "Gelap"
+file_location = "File pengaturan: {shown}"
+theme = "Tema"
+language = "Bahasa"
+
+[errors]
+trash_gone = "Item ini sudah tidak ada di disk."
+trash_unreadable = "Item ini tidak bisa dibaca: {detail}"
+trash_no_permission = "Tidak ada izin untuk memindahkan item ini. ({detail})"
+trash_failed = "Gagal memindahkan ke {trash}. ({detail})"
+trash_earlier = "{err} (sebelumnya: {first})"
+not_a_folder = "bukan folder"
+
+[format]
+thousands_sep = "."

@@ -8,24 +8,32 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
-use super::{LegaApp, Phase, button, root_label, theme};
-use crate::cleanup;
+use super::{LegaApp, Phase, button, files_text, root_label};
+use crate::cleanup::{self, TrashError};
+use crate::theme;
 use crate::scan::{Kind, NodeId, ScanResult, Tree, format_count, format_size};
 use crate::treemap_view::simple_tooltip;
 
-#[cfg(target_os = "macos")]
-pub(crate) const TRASH: &str = "Trash";
-#[cfg(target_os = "windows")]
-pub(crate) const TRASH: &str = "Recycle Bin";
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub(crate) const TRASH: &str = "Tempat Sampah";
+/// Nama tempat sampah di sistem ini.
+pub(crate) fn trash_name() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Trash"
+    } else if cfg!(target_os = "windows") {
+        "Recycle Bin"
+    } else {
+        t!("trash.name_generic")
+    }
+}
 
-#[cfg(target_os = "macos")]
-const REVEAL_LABEL: &str = "Tampilkan di Finder";
-#[cfg(target_os = "windows")]
-const REVEAL_LABEL: &str = "Tampilkan di Explorer";
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-const REVEAL_LABEL: &str = "Buka lokasinya";
+fn reveal_label() -> &'static str {
+    if cfg!(target_os = "macos") {
+        t!("trash.reveal_finder")
+    } else if cfg!(target_os = "windows") {
+        t!("trash.reveal_explorer")
+    } else {
+        t!("trash.reveal_other")
+    }
+}
 
 pub(crate) const ACTION_BAR_HEIGHT: f32 = 60.;
 const TOAST_DURATION: Duration = Duration::from_secs(5);
@@ -55,7 +63,8 @@ impl LegaApp {
     pub(crate) fn request_trash(&mut self, id: NodeId, window: &mut Window, cx: &mut Context<Self>) {
         if id == Tree::ROOT {
             self.show_toast(
-                "Folder yang sedang dipindai tidak bisa dibuang dari sini.".into(),
+                t!("trash.cannot_trash_root")
+                .into(),
                 true,
                 cx,
             );
@@ -107,7 +116,7 @@ impl LegaApp {
         &mut self,
         id: NodeId,
         name: String,
-        outcome: Result<(), String>,
+        outcome: Result<(), TrashError>,
         cx: &mut Context<Self>,
     ) {
         self.trashing = false;
@@ -120,7 +129,7 @@ impl LegaApp {
         let gone = match &outcome {
             Ok(()) => true,
             // Item sudah tidak ada di disk: buang juga dari tampilan.
-            Err(msg) => msg.contains("sudah tidak ada"),
+            Err(err) => matches!(err, TrashError::Gone),
         };
         if gone {
             let freed = result.tree.remove(id);
@@ -135,13 +144,14 @@ impl LegaApp {
                 self.review_on_trashed(id, freed);
             }
         }
+        let trash = trash_name();
         match outcome {
             Ok(()) => self.show_toast(
-                format!("“{name}” dipindahkan ke {TRASH}.").into(),
+                t!("trash.moved_toast", name, trash).into(),
                 false,
                 cx,
             ),
-            Err(msg) => self.show_toast(msg.into(), true, cx),
+            Err(err) => self.show_toast(err.message().into(), true, cx),
         }
         cx.notify();
     }
@@ -170,6 +180,9 @@ impl LegaApp {
     /// Ringkasan ruang yang sudah dibuang, untuk header.
     pub(crate) fn render_freed_chip(&self) -> Option<AnyElement> {
         (self.trashed_items > 0).then(|| {
+            let trash = trash_name();
+            let freed = format_size(self.freed);
+            let items = format_count(self.trashed_items);
             div()
                 .id("freed")
                 .flex_none()
@@ -181,23 +194,24 @@ impl LegaApp {
                 .flex()
                 .flex_col()
                 .items_center()
+                .text_color(gpui::white())
                 .tooltip(simple_tooltip(
-                    format!("{} dipindahkan ke {TRASH}", format_size(self.freed)),
+                    t!("freed.tooltip_title", freed, trash),
                     vec![
-                        format!("{} item", format_count(self.trashed_items)),
-                        format!("Ruangnya benar-benar kosong setelah {TRASH} dikosongkan."),
-                        format!("Selama belum dikosongkan, item masih bisa dikembalikan dari {TRASH}."),
+                        t!("freed.items", items),
+                        t!("freed.tooltip_emptied", trash),
+                        t!("freed.tooltip_restore", trash),
                     ],
                 ))
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(format!("{} dibebaskan", format_size(self.freed))),
+                        .child(t!("freed.freed", freed)),
                 )
                 .child(
                     div()
                         .text_color(hsla(0., 0., 1., 0.7))
-                        .child(format!("{} item di {TRASH}", format_count(self.trashed_items))),
+                        .child(t!("freed.items_in_trash", items, trash)),
                 )
                 .into_any_element()
         })
@@ -225,9 +239,9 @@ impl LegaApp {
             .unwrap_or_else(|_| path.display().to_string());
         let detail = if is_dir {
             format!(
-                "{}  ·  {pct:.1}%  ·  folder, {} file",
+                "{}  ·  {pct:.1}%  ·  folder, {}",
                 format_size(node.size),
-                format_count(node.file_count)
+                files_text(node.file_count)
             )
         } else {
             format!("{}  ·  {pct:.1}%", format_size(node.size))
@@ -241,9 +255,9 @@ impl LegaApp {
                 .items_center()
                 .gap_3()
                 .px_4()
-                .bg(rgb(theme::SURFACE))
+                .bg(theme::surface())
                 .border_t_1()
-                .border_color(rgb(theme::BORDER))
+                .border_color(theme::border())
                 .child(
                     div()
                         .flex_1()
@@ -265,14 +279,14 @@ impl LegaApp {
                                     div()
                                         .flex_none()
                                         .text_xs()
-                                        .text_color(rgb(theme::MUTED))
+                                        .text_color(theme::muted())
                                         .child(detail),
                                 ),
                         )
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(theme::muted())
                                 .text_ellipsis_start()
                                 .whitespace_nowrap()
                                 .overflow_hidden()
@@ -280,15 +294,15 @@ impl LegaApp {
                         ),
                 )
                 .when(is_dir, |el| {
-                    el.child(button("sel-open", "Buka", false).on_click(cx.listener(
+                    el.child(button("sel-open", t!("trash.open"), false).on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| this.navigate(id, cx),
                     )))
                 })
-                .child(button("sel-reveal", REVEAL_LABEL, false).on_click(cx.listener(
+                .child(button("sel-reveal", reveal_label(), false).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| this.reveal(id, cx),
                 )))
                 .child(
-                    danger_button("sel-trash", format!("Pindahkan ke {TRASH}"))
+                    danger_button("sel-trash", move_to_trash_label())
                         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                             this.request_trash(id, window, cx)
                         })),
@@ -301,8 +315,8 @@ impl LegaApp {
                         .py_1()
                         .rounded_md()
                         .cursor_pointer()
-                        .text_color(rgb(theme::MUTED))
-                        .hover(|s| s.bg(rgb(theme::SURFACE_HOVER)).text_color(rgb(theme::TEXT)))
+                        .text_color(theme::muted())
+                        .hover(|s| s.bg(theme::surface_hover()).text_color(theme::text()))
                         .on_click(cx.listener(Self::clear_selection))
                         .child("✕"),
                 )
@@ -320,6 +334,7 @@ impl LegaApp {
         let node = tree.node(id);
         let is_dir = node.kind == Kind::Dir;
         let trashing = self.trashing;
+        let trash = trash_name();
 
         let card = div()
             .id("confirm-card")
@@ -330,9 +345,9 @@ impl LegaApp {
             .flex_col()
             .gap_4()
             .rounded_lg()
-            .bg(rgb(theme::SURFACE))
+            .bg(theme::surface())
             .border_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(theme::border())
             .shadow_lg()
             // Klik di dalam kartu jangan sampai menutup dialog.
             .on_click(|_, _, cx| cx.stop_propagation())
@@ -340,13 +355,13 @@ impl LegaApp {
                 div()
                     .text_lg()
                     .font_weight(FontWeight::BOLD)
-                    .child(format!("Pindahkan ke {TRASH}?")),
+                    .child(t!("trash.confirm_title", trash)),
             )
             .child(
                 div()
                     .p_3()
                     .rounded_md()
-                    .bg(rgb(theme::BG))
+                    .bg(theme::bg())
                     .flex()
                     .flex_col()
                     .gap_1()
@@ -372,17 +387,17 @@ impl LegaApp {
                         el.child(
                             div()
                                 .text_xs()
-                                .text_color(rgb(theme::WARN))
-                                .child(format!(
-                                    "Folder ini berisi {} file. Semuanya ikut dipindahkan.",
-                                    format_count(node.file_count)
-                                )),
+                                .text_color(theme::warn())
+                                .child({
+                                    let files = files_text(node.file_count);
+                                    t!("trash.confirm_folder_warning", files)
+                                }),
                         )
                     })
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(theme::muted())
                             .text_ellipsis_start()
                             .whitespace_nowrap()
                             .overflow_hidden()
@@ -391,11 +406,8 @@ impl LegaApp {
             )
             .child(
                 div()
-                    .text_color(rgb(theme::MUTED))
-                    .child(format!(
-                        "Kamu masih bisa mengembalikannya dari {TRASH} kalau berubah pikiran. \
-                         Ruangnya baru benar-benar kosong setelah {TRASH} dikosongkan."
-                    )),
+                    .text_color(theme::muted())
+                    .child(t!("trash.confirm_body", trash)),
             )
             .child(
                 div()
@@ -403,7 +415,7 @@ impl LegaApp {
                     .justify_end()
                     .gap_2()
                     .child(
-                        button("confirm-cancel", "Batal", false)
+                        button("confirm-cancel", t!("common.cancel"), false)
                             .when(trashing, |b| b.opacity(0.4))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_trash(cx))),
                     )
@@ -411,9 +423,9 @@ impl LegaApp {
                         danger_button(
                             "confirm-ok",
                             if trashing {
-                                "Memindahkan…".to_string()
+                                t!("common.moving").to_string()
                             } else {
-                                format!("Pindahkan ke {TRASH}")
+                                move_to_trash_label()
                             },
                         )
                         .when(trashing, |b| b.opacity(0.6))
@@ -432,7 +444,7 @@ impl LegaApp {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(hsla(0., 0., 0., 0.55))
+                .bg(theme::backdrop())
                 .track_focus(&self.focus)
                 .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                     match ev.keystroke.key.as_str() {
@@ -463,16 +475,21 @@ impl LegaApp {
                         .px_4()
                         .py_2()
                         .rounded_lg()
-                        .bg(rgb(theme::SURFACE))
+                        .bg(theme::surface())
                         .border_1()
-                        .border_color(rgb(if toast.error { theme::DANGER } else { theme::BORDER }))
+                        .border_color(if toast.error { theme::danger() } else { theme::border() })
                         .shadow_lg()
-                        .when(toast.error, |el| el.text_color(rgb(theme::DANGER)))
+                        .when(toast.error, |el| el.text_color(theme::danger()))
                         .child(toast.message.clone()),
                 )
                 .into_any_element(),
         )
     }
+}
+
+fn move_to_trash_label() -> String {
+    let trash = trash_name();
+    t!("trash.move_to", trash)
 }
 
 pub(crate) fn danger_button(id: &'static str, label: String) -> gpui::Stateful<gpui::Div> {
@@ -482,10 +499,10 @@ pub(crate) fn danger_button(id: &'static str, label: String) -> gpui::Stateful<g
         .px_4()
         .py_2()
         .rounded_md()
-        .bg(rgb(0xb8423f))
+        .bg(theme::danger_strong())
         .text_color(rgb(0xffffff))
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
-        .hover(|s| s.bg(rgb(theme::DANGER)))
+        .hover(|s| s.bg(theme::danger()))
         .child(label)
 }
