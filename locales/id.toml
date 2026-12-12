@@ -1,6 +1,6 @@
-# Teks Lega: Bahasa Indonesia.
-# Setiap key di sini harus ada juga di file bahasa lain (dicek oleh `cargo test`).
-# {nama} diisi nilai dari kode; jangan diterjemahkan, boleh dipindah posisinya.
+# Lega UI text: Indonesian.
+# Every key here must also exist in the other language file (checked by `cargo test`).
+# {name} placeholders are filled in by the code: do not translate them, but they may be moved.
 
 [common]
 cancel = "Batal"
@@ -51,6 +51,7 @@ hint_duplicates = "file kembar dicari di seluruh folder yang dipindai"
 hint_review = "file terbesar di seluruh folder yang dipindai"
 summary = "{files} file dipindai dalam {secs} detik  ·  {hint}"
 skipped = "{n} lokasi dilewati (tanpa izin akses)"
+skipped_one = "1 lokasi dilewati (tanpa izin akses)"
 
 [treemap]
 more_small_items = "{count} item kecil lainnya"
@@ -101,10 +102,12 @@ move_to = "Pindahkan ke {trash}"
 [freed]
 tooltip_title = "{freed} dipindahkan ke {trash}"
 items = "{items} item"
+items_one = "1 item"
 tooltip_emptied = "Ruangnya benar-benar kosong setelah {trash} dikosongkan."
 tooltip_restore = "Selama belum dikosongkan, item masih bisa dikembalikan dari {trash}."
 freed = "{freed} dibebaskan"
 items_in_trash = "{items} item di {trash}"
+items_in_trash_one = "1 item di {trash}"
 
 [duplicates]
 title = "Cari file kembar"
@@ -115,6 +118,7 @@ none_title = "Tidak ada file kembar"
 none_body = "Tidak ditemukan file 1 MB ke atas yang isinya sama persis."
 can_save = "{wasted} bisa dihemat"
 summary = "dari {groups} kelompok file kembar. Sisakan satu salinan, buang sisanya ke {trash}."
+summary_one = "dari 1 kelompok file kembar. Sisakan satu salinan, buang sisanya ke {trash}."
 copies = "{n} salinan × {size}"
 group_saves = "hemat {saved}"
 

@@ -1,6 +1,6 @@
-# Teks Lega: English.
-# Setiap key di sini harus ada juga di file bahasa lain (dicek oleh `cargo test`).
-# {nama} diisi nilai dari kode; jangan diterjemahkan, boleh dipindah posisinya.
+# Lega UI text: English.
+# Every key here must also exist in the other language file (checked by `cargo test`).
+# {name} placeholders are filled in by the code: do not translate them, but they may be moved.
 
 [common]
 cancel = "Cancel"
@@ -51,6 +51,7 @@ hint_duplicates = "duplicates are searched across the whole scanned folder"
 hint_review = "largest files across the whole scanned folder"
 summary = "{files} files scanned in {secs} s  ·  {hint}"
 skipped = "{n} locations skipped (no access)"
+skipped_one = "1 location skipped (no access)"
 
 [treemap]
 more_small_items = "{count} more small items"
@@ -101,10 +102,12 @@ move_to = "Move to {trash}"
 [freed]
 tooltip_title = "{freed} moved to the {trash}"
 items = "{items} items"
+items_one = "1 item"
 tooltip_emptied = "The space is only freed once the {trash} is emptied."
 tooltip_restore = "Until then, items can still be restored from the {trash}."
 freed = "{freed} freed"
 items_in_trash = "{items} items in {trash}"
+items_in_trash_one = "1 item in {trash}"
 
 [duplicates]
 title = "Find duplicate files"
@@ -115,6 +118,7 @@ none_title = "No duplicates found"
 none_body = "No files of 1 MB or more have exactly the same contents."
 can_save = "{wasted} can be saved"
 summary = "across {groups} groups of duplicates. Keep one copy and move the rest to the {trash}."
+summary_one = "in 1 group of duplicates. Keep one copy and move the rest to the {trash}."
 copies = "{n} copies × {size}"
 group_saves = "save {saved}"
 

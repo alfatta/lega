@@ -1,81 +1,75 @@
-//! Bersih-bersih: memilih item, konfirmasi, memindahkan ke Trash, dan
-//! menghitung ruang yang dibebaskan.
+//! Cleanup flow: selecting an item, confirming, moving it to the Trash in
+//! the background, and reporting the result (toast and freed-space chip).
 
 use std::time::Duration;
 
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, KeyDownEvent, SharedString, Window, div, hsla,
-    prelude::*, px, rgb,
+    prelude::*, px,
 };
 
-use super::{LegaApp, Phase, button, files_text, root_label};
-use crate::cleanup::{self, TrashError};
-use crate::scan::{Kind, NodeId, ScanResult, Tree, format_count, format_size};
-use crate::theme;
-use crate::treemap_view::simple_tooltip;
+use super::{ACTION_BAR_HEIGHT, FOOTER_HEIGHT, LegaApp};
+use crate::application::workspace::Workspace;
+use crate::domain::cleanup::TrashError;
+use crate::domain::file_tree::{FileTree, NodeId, NodeKind};
+use crate::infrastructure::trash;
+use crate::ui::components::{button, danger_button, simple_tooltip};
+use crate::ui::format::{files_text, format_count, format_size, path_from_root_label, percent_of};
+use crate::ui::labels::{move_to_trash_label, reveal_label, trash_error_message, trash_name};
+use crate::ui::theme;
 
-/// Nama tempat sampah di sistem ini.
-pub(crate) fn trash_name() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "Trash"
-    } else if cfg!(target_os = "windows") {
-        "Recycle Bin"
-    } else {
-        t!("trash.name_generic")
-    }
-}
-
-fn reveal_label() -> &'static str {
-    if cfg!(target_os = "macos") {
-        t!("trash.reveal_finder")
-    } else if cfg!(target_os = "windows") {
-        t!("trash.reveal_explorer")
-    } else {
-        t!("trash.reveal_other")
-    }
-}
-
-pub(crate) const ACTION_BAR_HEIGHT: f32 = 60.;
+/// How long a toast stays on screen.
 const TOAST_DURATION: Duration = Duration::from_secs(5);
 
-pub(crate) struct Toast {
+/// A short message shown above the footer.
+pub(super) struct Toast {
     message: SharedString,
+    /// Errors get a red border and text.
     error: bool,
 }
 
 impl LegaApp {
-    /// Pilih item (klik lagi untuk batal memilih).
-    pub(crate) fn select(&mut self, id: NodeId, cx: &mut Context<Self>) {
-        self.selected = if self.selected == Some(id) {
-            None
-        } else {
-            Some(id)
-        };
-        cx.notify();
+    // ---------- Selection ----------
+
+    /// Selects `id`, or clears the selection when it was already selected.
+    pub(super) fn toggle_selection(&mut self, id: NodeId, cx: &mut Context<Self>) {
+        if let Some(workspace) = self.workspace_mut() {
+            workspace.toggle_selection(id);
+            cx.notify();
+        }
     }
 
     fn clear_selection(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
-        self.selected = None;
-        cx.notify();
+        if let Some(workspace) = self.workspace_mut() {
+            workspace.clear_selection();
+            cx.notify();
+        }
     }
 
-    /// Buka dialog konfirmasi untuk membuang `id`.
-    pub(crate) fn request_trash(
-        &mut self,
-        id: NodeId,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if id == Tree::ROOT {
+    /// Reveals `id` in the system file manager.
+    pub(super) fn reveal(&mut self, id: NodeId, cx: &mut Context<Self>) {
+        if let Some(workspace) = self.workspace() {
+            cx.reveal_path(&workspace.tree().path_of(id));
+        }
+    }
+
+    // ---------- Moving to the Trash ----------
+
+    /// Opens the confirmation dialog for moving `id` to the Trash.
+    pub(super) fn request_trash(&mut self, id: NodeId, window: &mut Window, cx: &mut Context<Self>) {
+        if id == FileTree::ROOT {
             self.show_toast(t!("trash.cannot_trash_root").into(), true, cx);
             return;
         }
-        self.selected = Some(id);
+        if let Some(workspace) = self.workspace_mut() {
+            workspace.select(id);
+        }
         self.confirm = Some(id);
         window.focus(&self.focus, cx);
         cx.notify();
     }
 
+    /// Closes the confirmation dialog, unless a move is already underway.
     fn cancel_trash(&mut self, cx: &mut Context<Self>) {
         if !self.trashing {
             self.confirm = None;
@@ -83,28 +77,30 @@ impl LegaApp {
         }
     }
 
+    /// Confirms the dialog and starts the move.
     fn confirm_trash(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self.confirm {
             self.start_trash(id, cx);
         }
     }
 
-    /// Mulai memindahkan `id` ke Trash di background (tanpa dialog).
-    pub(crate) fn start_trash(&mut self, id: NodeId, cx: &mut Context<Self>) {
+    /// Moves `id` to the Trash on a background thread, without asking.
+    /// Ignored while another move is still running.
+    pub(super) fn start_trash(&mut self, id: NodeId, cx: &mut Context<Self>) {
         if self.trashing {
             return;
         }
-        let Phase::Done { result, .. } = &self.phase else {
+        let Some(workspace) = self.workspace() else {
             return;
         };
-        let path = result.tree.path_of(id);
-        let name = result.tree.node(id).name.to_string();
+        let path = workspace.tree().path_of(id);
+        let name = workspace.tree().node(id).name.to_string();
         self.trashing = true;
         cx.notify();
 
         let job = cx
             .background_executor()
-            .spawn(async move { cleanup::move_to_trash(&path) });
+            .spawn(async move { trash::move_to_trash(&path) });
         self.trash_task = Some(cx.spawn(async move |this, cx| {
             let outcome = job.await;
             this.update(cx, |this, cx| this.finish_trash(id, name, outcome, cx))
@@ -112,6 +108,8 @@ impl LegaApp {
         }));
     }
 
+    /// Applies the outcome of a move: updates the tree, the session totals
+    /// and the review session, then shows a toast.
     fn finish_trash(
         &mut self,
         id: NodeId,
@@ -122,36 +120,34 @@ impl LegaApp {
         self.trashing = false;
         self.confirm = None;
         self.trash_task = None;
-        let Phase::Done { result, current } = &mut self.phase else {
+        let Some(workspace) = self.workspace_mut() else {
             return;
         };
 
+        // An item that is already gone from disk also leaves the view.
         let gone = match &outcome {
             Ok(()) => true,
-            // Item sudah tidak ada di disk: buang juga dari tampilan.
-            Err(err) => matches!(err, TrashError::Gone),
+            Err(err) => err.item_is_gone(),
         };
         if gone {
-            let freed = result.tree.remove(id);
-            if result.tree.is_removed(*current) {
-                *current = Tree::ROOT;
-            }
-            self.selected = None;
+            let freed = workspace.remove(id);
             self.hovered = None;
             if outcome.is_ok() {
-                self.freed += freed;
-                self.trashed_items += 1;
-                self.review_on_trashed(id, freed);
+                self.ledger.record(freed);
+                self.record_review_trash(id, freed);
             }
         }
-        let trash = trash_name();
         match outcome {
-            Ok(()) => self.show_toast(t!("trash.moved_toast", name, trash).into(), false, cx),
-            Err(err) => self.show_toast(err.message().into(), true, cx),
+            Ok(()) => {
+                let trash = trash_name();
+                self.show_toast(t!("trash.moved_toast", name, trash).into(), false, cx)
+            }
+            Err(err) => self.show_toast(trash_error_message(&err).into(), true, cx),
         }
         cx.notify();
     }
 
+    /// Shows a toast that disappears after [`TOAST_DURATION`].
     fn show_toast(&mut self, message: SharedString, error: bool, cx: &mut Context<Self>) {
         self.toast = Some(Toast { message, error });
         self.toast_task = Some(cx.spawn(async move |this, cx| {
@@ -165,20 +161,29 @@ impl LegaApp {
         cx.notify();
     }
 
-    pub(crate) fn reveal(&mut self, id: NodeId, cx: &mut Context<Self>) {
-        if let Phase::Done { result, .. } = &self.phase {
-            cx.reveal_path(&result.tree.path_of(id));
+    // ---------- Rendering ----------
+
+    /// Header chip summarizing what was moved to the Trash this session.
+    pub(super) fn render_freed_chip(&self) -> Option<AnyElement> {
+        if self.ledger.is_empty() {
+            return None;
         }
-    }
-
-    // ---------- Tampilan ----------
-
-    /// Ringkasan ruang yang sudah dibuang, untuk header.
-    pub(crate) fn render_freed_chip(&self) -> Option<AnyElement> {
-        (self.trashed_items > 0).then(|| {
-            let trash = trash_name();
-            let freed = format_size(self.freed);
-            let items = format_count(self.trashed_items);
+        let trash = trash_name();
+        let freed = format_size(self.ledger.freed_bytes());
+        let single = self.ledger.trashed_items() == 1;
+        let items = format_count(self.ledger.trashed_items());
+        // English needs a singular form; each string has a "_one" variant.
+        let items_label = if single {
+            t!("freed.items_one").to_string()
+        } else {
+            t!("freed.items", items)
+        };
+        let items_in_trash = if single {
+            t!("freed.items_in_trash_one", trash)
+        } else {
+            t!("freed.items_in_trash", items, trash)
+        };
+        Some(
             div()
                 .id("freed")
                 .flex_none()
@@ -194,7 +199,7 @@ impl LegaApp {
                 .tooltip(simple_tooltip(
                     t!("freed.tooltip_title", freed, trash),
                     vec![
-                        t!("freed.items", items),
+                        items_label,
                         t!("freed.tooltip_emptied", trash),
                         t!("freed.tooltip_restore", trash),
                     ],
@@ -204,43 +209,35 @@ impl LegaApp {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(t!("freed.freed", freed)),
                 )
-                .child(div().text_color(hsla(0., 0., 1., 0.7)).child(t!(
-                    "freed.items_in_trash",
-                    items,
-                    trash
-                )))
-                .into_any_element()
-        })
+                .child(div().text_color(hsla(0., 0., 1., 0.7)).child(items_in_trash))
+                .into_any_element(),
+        )
     }
 
-    /// Bar di bawah treemap/daftar untuk item yang dipilih.
-    pub(crate) fn render_action_bar(
+    /// Bar below the treemap or list describing the selected item, with
+    /// "Open", "Show in Finder" and "Move to Trash" actions.
+    pub(super) fn render_action_bar(
         &self,
-        result: &ScanResult,
-        current: NodeId,
+        workspace: &Workspace,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let id = self.selected?;
-        let tree = &result.tree;
+        let id = workspace.selected()?;
+        let tree = workspace.tree();
         if tree.is_removed(id) {
             return None;
         }
         let node = tree.node(id);
-        let is_dir = node.kind == Kind::Dir;
-        let pct = node.size as f64 * 100. / tree.node(current).size.max(1) as f64;
-        let path = tree.path_of(id);
-        let rel = path
-            .strip_prefix(tree.root_path())
-            .map(|p| format!("{}/{}", root_label(tree), p.display()))
-            .unwrap_or_else(|_| path.display().to_string());
+        let is_dir = node.kind == NodeKind::Dir;
+        let share = percent_of(node.size, tree.node(workspace.current()).size);
+        let location = path_from_root_label(tree, &tree.path_of(id));
         let detail = if is_dir {
             format!(
-                "{}  ·  {pct:.1}%  ·  folder, {}",
+                "{}  ·  {share:.1}%  ·  folder, {}",
                 format_size(node.size),
                 files_text(node.file_count)
             )
         } else {
-            format!("{}  ·  {pct:.1}%", format_size(node.size))
+            format!("{}  ·  {share:.1}%", format_size(node.size))
         };
 
         Some(
@@ -286,7 +283,7 @@ impl LegaApp {
                                 .text_ellipsis_start()
                                 .whitespace_nowrap()
                                 .overflow_hidden()
-                                .child(rel),
+                                .child(location),
                         ),
                 )
                 .when(is_dir, |el| {
@@ -321,15 +318,13 @@ impl LegaApp {
         )
     }
 
-    /// Dialog konfirmasi sebelum memindahkan ke Trash.
-    pub(crate) fn render_confirm(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// Modal dialog confirming a move to the Trash. Enter confirms, Escape
+    /// or a click outside the card cancels.
+    pub(super) fn render_confirm(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let id = self.confirm?;
-        let Phase::Done { result, .. } = &self.phase else {
-            return None;
-        };
-        let tree = &result.tree;
+        let tree = self.workspace()?.tree();
         let node = tree.node(id);
-        let is_dir = node.kind == Kind::Dir;
+        let is_dir = node.kind == NodeKind::Dir;
         let trashing = self.trashing;
         let trash = trash_name();
 
@@ -346,7 +341,7 @@ impl LegaApp {
             .border_1()
             .border_color(theme::border())
             .shadow_lg()
-            // Klik di dalam kartu jangan sampai menutup dialog.
+            // Clicks inside the card must not close the dialog.
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(
                 div()
@@ -455,14 +450,15 @@ impl LegaApp {
         )
     }
 
-    pub(crate) fn render_toast(&self) -> Option<AnyElement> {
+    /// The current toast, if any, centered above the footer.
+    pub(super) fn render_toast(&self) -> Option<AnyElement> {
         let toast = self.toast.as_ref()?;
         Some(
             div()
                 .absolute()
                 .left_0()
                 .right_0()
-                .bottom(px(super::FOOTER_HEIGHT + 12.))
+                .bottom(px(FOOTER_HEIGHT + 12.))
                 .flex()
                 .justify_center()
                 .child(
@@ -485,24 +481,4 @@ impl LegaApp {
                 .into_any_element(),
         )
     }
-}
-
-fn move_to_trash_label() -> String {
-    let trash = trash_name();
-    t!("trash.move_to", trash)
-}
-
-pub(crate) fn danger_button(id: &'static str, label: String) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .px_4()
-        .py_2()
-        .rounded_md()
-        .bg(theme::danger_strong())
-        .text_color(rgb(0xffffff))
-        .font_weight(FontWeight::MEDIUM)
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::danger()))
-        .child(label)
 }

@@ -1,16 +1,19 @@
-//! Panel Pengaturan: tema dan bahasa.
+//! The settings dialog: theme and language.
 
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, KeyDownEvent, Window, div, prelude::*, px,
 };
 
-use super::{LegaApp, button};
-use crate::settings::{self, LangPref, Settings, ThemePref};
-use crate::theme;
+use super::LegaApp;
+use crate::domain::preferences::{LanguagePreference, Preferences, ThemePreference};
+use crate::infrastructure::preferences_store;
+use crate::ui::components::{button, simple_tooltip};
+use crate::ui::{menu, preferences, theme};
 
 impl LegaApp {
+    /// Opens the settings dialog (also bound to ⌘, or Ctrl+,).
     pub fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Jangan tumpuk di atas dialog konfirmasi buang.
+        // Never stack it on top of the Trash confirmation dialog.
         if self.confirm.is_some() {
             return;
         }
@@ -24,8 +27,8 @@ impl LegaApp {
         cx.notify();
     }
 
-    /// Tombol kecil pembuka pengaturan, untuk header.
-    pub(crate) fn settings_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The gear button that opens the settings, shown in the header.
+    pub(super) fn settings_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id("open-settings")
             .flex_none()
@@ -38,9 +41,9 @@ impl LegaApp {
             .text_color(theme::muted())
             .cursor_pointer()
             .hover(|s| s.bg(theme::surface_hover()).text_color(theme::text()))
-            .tooltip(crate::treemap_view::simple_tooltip(
+            .tooltip(simple_tooltip(
                 t!("settings.title").into(),
-                vec!["⌘,".into()],
+                vec![menu::settings_shortcut_label().into()],
             ))
             .on_click(
                 cx.listener(|this, _: &ClickEvent, window, cx| this.open_settings(window, cx)),
@@ -48,44 +51,47 @@ impl LegaApp {
             .child("⚙")
     }
 
-    pub(crate) fn render_settings(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// The modal settings dialog, when open. Changes apply and save
+    /// immediately; Escape, Enter or a click outside closes it.
+    pub(super) fn render_settings(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.show_settings {
             return None;
         }
-        let current = cx.global::<Settings>().clone();
+        let current = cx.global::<Preferences>().clone();
 
-        let theme_row = segmented(
+        let theme_options = segmented(
             "theme",
             [
-                (t!("settings.system"), ThemePref::System),
-                (t!("settings.theme_light"), ThemePref::Light),
-                (t!("settings.theme_dark"), ThemePref::Dark),
+                (t!("settings.system"), ThemePreference::System),
+                (t!("settings.theme_light"), ThemePreference::Light),
+                (t!("settings.theme_dark"), ThemePreference::Dark),
             ],
             current.theme,
             cx,
-            |s, v| s.theme = v,
+            |prefs, value| prefs.theme = value,
         );
-        let lang_row = segmented(
+        let language_options = segmented(
             "lang",
             [
-                (t!("settings.system"), LangPref::System),
-                // Nama bahasa selalu ditulis dalam bahasanya sendiri.
-                ("Indonesia", LangPref::Id),
-                ("English", LangPref::En),
+                (t!("settings.system"), LanguagePreference::System),
+                // Language names are always written in their own language.
+                ("Indonesia", LanguagePreference::Indonesian),
+                ("English", LanguagePreference::English),
             ],
             current.language,
             cx,
-            |s, v| s.language = v,
+            |prefs, value| prefs.language = value,
         );
 
-        let saved_at = Settings::path().map(|p| {
+        let saved_at = preferences_store::config_path().map(|path| {
+            // Abbreviate the home folder as "~".
             let shown = std::env::home_dir()
                 .and_then(|home| {
-                    p.strip_prefix(home)
+                    path.strip_prefix(home)
                         .ok()
-                        .map(|r| format!("~/{}", r.display()))
+                        .map(|relative| format!("~/{}", relative.display()))
                 })
-                .unwrap_or_else(|| p.display().to_string());
+                .unwrap_or_else(|| path.display().to_string());
             let shown = shown.as_str();
             t!("settings.file_location", shown)
         });
@@ -103,6 +109,7 @@ impl LegaApp {
             .border_1()
             .border_color(theme::border())
             .shadow_lg()
+            // Clicks inside the card must not close the dialog.
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(
                 div()
@@ -110,8 +117,8 @@ impl LegaApp {
                     .font_weight(FontWeight::BOLD)
                     .child(t!("settings.title")),
             )
-            .child(row(t!("settings.theme"), theme_row))
-            .child(row(t!("settings.language"), lang_row))
+            .child(setting_row(t!("settings.theme"), theme_options))
+            .child(setting_row(t!("settings.language"), language_options))
             .child(
                 div()
                     .flex()
@@ -161,7 +168,8 @@ impl LegaApp {
     }
 }
 
-fn row(label: &'static str, control: impl IntoElement) -> impl IntoElement {
+/// A labelled row of the settings dialog.
+fn setting_row(label: &'static str, control: impl IntoElement) -> impl IntoElement {
     div()
         .flex()
         .items_center()
@@ -171,13 +179,14 @@ fn row(label: &'static str, control: impl IntoElement) -> impl IntoElement {
         .child(control)
 }
 
-/// Pilihan berderet; yang aktif disorot. Memilih langsung menyimpan pengaturan.
+/// A row of mutually exclusive options with the `active` one highlighted.
+/// Picking an option applies it with `apply` and saves the preferences.
 fn segmented<T: Copy + PartialEq + 'static, const N: usize>(
     id: &'static str,
     options: [(&'static str, T); N],
     active: T,
     cx: &mut Context<LegaApp>,
-    apply: fn(&mut Settings, T),
+    apply: fn(&mut Preferences, T),
 ) -> AnyElement {
     div()
         .flex()
@@ -204,7 +213,7 @@ fn segmented<T: Copy + PartialEq + 'static, const N: usize>(
                         .hover(|s| s.text_color(theme::text()))
                 })
                 .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
-                    settings::update(cx, |s| apply(s, value));
+                    preferences::update(cx, |prefs| apply(prefs, value));
                 }))
                 .child(label)
         }))

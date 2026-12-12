@@ -1,8 +1,10 @@
-//! Layout treemap "squarified" (Bruls, Huizing, van Wijk 2000).
+//! The "squarified" treemap layout (Bruls, Huizing, van Wijk 2000).
 //!
-//! Kotak dibuat sedekat mungkin ke bujur sangkar supaya mudah dibandingkan
-//! dan diklik, dengan luas sebanding ukuran item.
+//! Tiles are kept as close to squares as possible, which makes them easy to
+//! compare and to click, while each tile's area stays proportional to its
+//! item's size.
 
+/// An axis-aligned rectangle in logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
     pub x: f32,
@@ -12,11 +14,13 @@ pub struct Rect {
 }
 
 impl Rect {
+    /// Creates a rectangle from its top-left corner and size.
     pub fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
         Self { x, y, w, h }
     }
 
-    /// Kotak yang menyusut `amount` di setiap sisi (tidak pernah negatif).
+    /// The rectangle shrunk by the given amount on each side. The size never
+    /// becomes negative.
     pub fn inset(self, left: f32, top: f32, right: f32, bottom: f32) -> Self {
         Self {
             x: self.x + left,
@@ -27,8 +31,11 @@ impl Rect {
     }
 }
 
-/// Susun `values` (harus urut dari terbesar, semuanya > 0) ke dalam `bounds`.
-/// Hasilnya satu `Rect` per value, dengan urutan yang sama.
+/// Lays `values` out inside `bounds`.
+///
+/// `values` must be sorted from largest to smallest and all be positive.
+/// Returns one `Rect` per value, in the same order. Degenerate input (no
+/// values, zero total or empty bounds) yields zero-sized rectangles.
 pub fn squarify(values: &[u64], bounds: Rect) -> Vec<Rect> {
     let total: f64 = values.iter().map(|&v| v as f64).sum();
     if values.is_empty() || total <= 0. || bounds.w <= 0. || bounds.h <= 0. {
@@ -47,7 +54,8 @@ pub fn squarify(values: &[u64], bounds: Rect) -> Vec<Rect> {
     let mut i = 0;
     while i < areas.len() {
         let short = w.min(h);
-        // Tambah item ke baris selama rasio terburuknya tidak memburuk.
+        // Keep adding items to the current row while doing so does not make
+        // its worst aspect ratio any worse.
         let mut j = i;
         let mut row_sum = 0.;
         let mut best = f64::INFINITY;
@@ -64,7 +72,7 @@ pub fn squarify(values: &[u64], bounds: Rect) -> Vec<Rect> {
         let last_row = j == areas.len();
 
         if w >= h {
-            // Baris jadi kolom di sisi kiri.
+            // Wider than tall: the row becomes a column on the left side.
             let col_w = if last_row { w } else { row_sum / h };
             let mut cy = y;
             for (k, &area) in areas.iter().enumerate().take(j).skip(i) {
@@ -75,7 +83,7 @@ pub fn squarify(values: &[u64], bounds: Rect) -> Vec<Rect> {
             x += col_w;
             w -= col_w;
         } else {
-            // Baris jadi strip di sisi atas.
+            // Taller than wide: the row becomes a strip along the top.
             let row_h = if last_row { h } else { row_sum / w };
             let mut cx = x;
             for (k, &area) in areas.iter().enumerate().take(j).skip(i) {
@@ -91,7 +99,9 @@ pub fn squarify(values: &[u64], bounds: Rect) -> Vec<Rect> {
     out
 }
 
-/// Rasio aspek terburuk sebuah baris; `max`/`min` adalah area terbesar/terkecil di baris.
+/// Worst aspect ratio of a row laid along a side of length `short`, where
+/// `max` and `min` are the largest and smallest areas in the row and `sum`
+/// is their total.
 fn worst_ratio(max: f64, min: f64, sum: f64, short: f64) -> f64 {
     let s2 = sum * sum;
     let w2 = short * short;

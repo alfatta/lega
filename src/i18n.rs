@@ -1,45 +1,50 @@
-//! Bahasa tampilan: Indonesia atau Inggris.
+//! Localized UI text, shared by every layer that talks to the user.
 //!
-//! Semua teks ada di satu file per bahasa: `locales/id.toml` dan
-//! `locales/en.toml`. Keduanya ditanam ke dalam binary saat kompilasi.
+//! All strings live in one TOML file per language: `locales/id.toml` and
+//! `locales/en.toml`. Both are embedded into the binary at compile time and
+//! flattened into `section.key` lookup tables.
 //!
-//! Di kode:
-//! - `t!("review.keep")` -> `&'static str`
-//! - `t!("trash.moved_toast", name, trash)` -> `String`; `{name}` dan `{trash}`
-//!   di teks diganti nilai variabel dengan nama yang sama. Bisa juga
-//!   `t!("footer.summary", secs = format!("{secs:.1}"))`.
+//! Usage:
+//! - `t!("review.keep")` returns a `&'static str`.
+//! - `t!("trash.moved_toast", name, trash)` returns a `String` in which
+//!   `{name}` and `{trash}` are replaced by the variables of the same name.
+//!   Explicit values work too: `t!("footer.summary", secs = format!("{secs:.1}"))`.
 //!
-//! Tes di bawah memastikan kedua file punya key dan placeholder yang sama, dan
-//! setiap `t!` di kode memakai key yang ada dengan argumen yang cocok.
+//! The tests below check that both files have the same keys and
+//! placeholders, and that every `t!` call in `src/` uses an existing key
+//! with exactly the arguments its text expects.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU8, Ordering};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum Lang {
-    Id = 0,
-    En = 1,
-}
+pub use crate::domain::preferences::Language;
 
+/// Locale sources, indexed by `Language as usize`.
 const SOURCES: [&str; 2] = [
     include_str!("../locales/id.toml"),
     include_str!("../locales/en.toml"),
 ];
 
+/// Flattened `section.key -> text` lookup table of one language.
 type Table = HashMap<String, String>;
 
 static TABLES: LazyLock<[Table; 2]> = LazyLock::new(|| SOURCES.map(parse));
 
-/// Baca file bahasa dan ratakan bagiannya: `[review] keep = ".."` -> `review.keep`.
+/// Parses a locale file and flattens its sections:
+/// `[review] keep = ".."` becomes the key `review.keep`.
+///
+/// # Panics
+/// Panics on invalid TOML or non-string values; the locale files are part
+/// of the binary, so this is a build mistake caught by the tests.
 fn parse(source: &str) -> Table {
-    let value: toml::Table = toml::from_str(source).expect("file bahasa tidak valid");
+    let value: toml::Table = toml::from_str(source).expect("invalid locale file");
     let mut out = Table::new();
     flatten("", &value, &mut out);
     out
 }
 
+/// Recursively copies every string of `table` into `out` under its dotted key.
 fn flatten(prefix: &str, table: &toml::Table, out: &mut Table) {
     for (key, value) in table {
         let full = if prefix.is_empty() {
@@ -52,33 +57,37 @@ fn flatten(prefix: &str, table: &toml::Table, out: &mut Table) {
                 out.insert(full, s.clone());
             }
             toml::Value::Table(t) => flatten(&full, t, out),
-            other => panic!("{full}: harus teks, bukan {}", other.type_str()),
+            other => panic!("{full}: must be a string, not {}", other.type_str()),
         }
     }
 }
 
-static CURRENT: AtomicU8 = AtomicU8::new(Lang::Id as u8);
+/// The active language, stored as `Language as u8`.
+static CURRENT: AtomicU8 = AtomicU8::new(Language::Indonesian as u8);
 
-pub fn lang() -> Lang {
+/// The language currently used for UI text.
+pub fn language() -> Language {
     #[cfg(test)]
-    if let Some(lang) = TEST_LANG.get() {
-        return lang;
+    if let Some(language) = TEST_LANGUAGE.get() {
+        return language;
     }
     match CURRENT.load(Ordering::Relaxed) {
-        1 => Lang::En,
-        _ => Lang::Id,
+        1 => Language::English,
+        _ => Language::Indonesian,
     }
 }
 
-pub fn set_lang(lang: Lang) {
-    CURRENT.store(lang as u8, Ordering::Relaxed);
+/// Switches the language used for UI text, for the whole app.
+pub fn set_language(language: Language) {
+    CURRENT.store(language as u8, Ordering::Relaxed);
 }
 
-/// Teks untuk `key` dalam bahasa aktif. Kalau tidak ada, pakai bahasa lain,
-/// lalu key-nya sendiri (supaya kelihatan, bukan crash).
+/// The text for `key` in the active language. Falls back to the other
+/// language, then to the key itself, so a missing entry shows up on screen
+/// instead of crashing.
 pub fn text(key: &'static str) -> &'static str {
     let tables = &*TABLES;
-    let ix = lang() as usize;
+    let ix = language() as usize;
     tables[ix]
         .get(key)
         .or_else(|| tables[1 - ix].get(key))
@@ -86,8 +95,9 @@ pub fn text(key: &'static str) -> &'static str {
         .unwrap_or(key)
 }
 
-/// Teks bahasa aktif. `t!("key")` -> `&'static str`;
-/// `t!("key", a, b = expr)` -> `String` dengan `{a}` dan `{b}` diganti.
+/// Looks up localized text. With only a key it returns `&'static str`;
+/// with arguments (`name` or `name = expr`) it returns a `String` where each
+/// `{name}` placeholder is replaced by the argument's `Display` output.
 #[macro_export]
 macro_rules! t {
     ($key:literal $(,)?) => {
@@ -109,39 +119,17 @@ macro_rules! t {
 
 #[cfg(test)]
 thread_local! {
-    static TEST_LANG: std::cell::Cell<Option<Lang>> = const { std::cell::Cell::new(None) };
+    static TEST_LANGUAGE: std::cell::Cell<Option<Language>> = const { std::cell::Cell::new(None) };
 }
 
-/// Jalankan `f` dengan bahasa tertentu, hanya di thread ini. Untuk tes, supaya
-/// tes yang berjalan paralel tidak saling mengganti bahasa global.
+/// Runs `f` with `language` active on this thread only. Meant for tests, so
+/// tests running in parallel do not overwrite each other's global language.
 #[cfg(test)]
-pub fn with_lang<R>(lang: Lang, f: impl FnOnce() -> R) -> R {
-    let prev = TEST_LANG.replace(Some(lang));
+pub fn with_language<R>(language: Language, f: impl FnOnce() -> R) -> R {
+    let previous = TEST_LANGUAGE.replace(Some(language));
     let out = f();
-    TEST_LANG.set(prev);
+    TEST_LANGUAGE.set(previous);
     out
-}
-
-/// Bahasa dari pengaturan sistem: Indonesia kalau bahasa utama sistem
-/// bahasa Indonesia, selain itu Inggris.
-pub fn system_lang() -> Lang {
-    sys_locale::get_locale()
-        .map(|tag| from_tag(&tag))
-        .unwrap_or(Lang::En)
-}
-
-/// "id-ID", "id", "in_ID" (kode lama) -> Indonesia; selain itu Inggris.
-fn from_tag(tag: &str) -> Lang {
-    let primary = tag
-        .split(['-', '_', '.', '@'])
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if primary == "id" || primary == "in" {
-        Lang::Id
-    } else {
-        Lang::En
-    }
 }
 
 #[cfg(test)]
@@ -150,6 +138,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
+    /// The `{name}` placeholders used in `text`.
     fn placeholders(text: &str) -> BTreeSet<String> {
         let mut out = BTreeSet::new();
         let mut rest = text;
@@ -170,20 +159,19 @@ mod tests {
         let en_keys: BTreeSet<_> = en.keys().collect();
         let only_id: Vec<_> = id_keys.difference(&en_keys).collect();
         let only_en: Vec<_> = en_keys.difference(&id_keys).collect();
-        assert!(only_id.is_empty(), "belum ada di en.toml: {only_id:?}");
-        assert!(only_en.is_empty(), "belum ada di id.toml: {only_en:?}");
+        assert!(only_id.is_empty(), "missing from en.toml: {only_id:?}");
+        assert!(only_en.is_empty(), "missing from id.toml: {only_en:?}");
         for (key, id_text) in id {
             assert_eq!(
                 placeholders(id_text),
                 placeholders(&en[key]),
-                "placeholder {key} beda antara id.toml dan en.toml"
+                "placeholders of {key} differ between id.toml and en.toml"
             );
         }
     }
 
-    /// Setiap `t!("key", args)` di src/ harus memakai key yang ada, dengan
-    /// argumen yang persis sama dengan placeholder-nya; dan tidak ada key
-    /// yang tidak terpakai.
+    /// Every `t!("key", args)` in src/ must use an existing key with exactly
+    /// the arguments its placeholders expect, and no key may go unused.
     #[test]
     fn keys_used_in_code_exist() {
         let id = &TABLES[0];
@@ -197,12 +185,12 @@ mod tests {
             for (key, args) in t_calls(&src) {
                 let name = file.file_name().unwrap().to_string_lossy();
                 match id.get(&key) {
-                    None => problems.push(format!("{name}: key {key} tidak ada")),
+                    None => problems.push(format!("{name}: key {key} does not exist")),
                     Some(text) => {
                         let expected = placeholders(text);
                         if args != expected {
                             problems
-                                .push(format!("{name}: {key} butuh {expected:?}, diberi {args:?}"));
+                                .push(format!("{name}: {key} needs {expected:?}, got {args:?}"));
                         }
                     }
                 }
@@ -211,9 +199,10 @@ mod tests {
         }
         let unused: Vec<_> = id.keys().filter(|k| !used.contains(*k)).collect();
         assert!(problems.is_empty(), "{problems:#?}");
-        assert!(unused.is_empty(), "key tidak terpakai: {unused:?}");
+        assert!(unused.is_empty(), "unused keys: {unused:?}");
     }
 
+    /// Every `.rs` file under `dir`, recursively.
     fn rust_files(dir: &Path) -> Vec<std::path::PathBuf> {
         let mut out = Vec::new();
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
@@ -227,7 +216,8 @@ mod tests {
         out
     }
 
-    /// Cari `t!("key", a, b = ..)` dan kembalikan key serta nama argumennya.
+    /// Finds every `t!("key", a, b = ..)` call and returns the key with its
+    /// argument names.
     fn t_calls(src: &str) -> Vec<(String, BTreeSet<String>)> {
         let mut out = Vec::new();
         let mut rest = src;
@@ -243,7 +233,8 @@ mod tests {
             };
             let Some(end) = body.find('"') else { continue };
             let key = body[..end].to_string();
-            // Ambil isi sampai kurung tutup pasangannya, lalu pecah per koma di level teratas.
+            // Take everything up to the matching closing parenthesis, then
+            // split it on top-level commas.
             let mut depth = 1;
             let mut args = Vec::new();
             let mut current = String::new();
@@ -289,25 +280,14 @@ mod tests {
     #[test]
     fn macro_fills_placeholders() {
         let files = "3";
-        with_lang(Lang::En, || {
+        with_language(Language::English, || {
             assert_eq!(t!("common.cancel"), "Cancel");
             assert_eq!(t!("common.files", count = files), "3 files");
         });
-        with_lang(Lang::Id, || {
+        with_language(Language::Indonesian, || {
             assert_eq!(t!("common.cancel"), "Batal");
             assert_eq!(t!("common.files", count = 3), "3 file");
         });
-        assert_eq!(text("tidak.ada"), "tidak.ada");
-    }
-
-    #[test]
-    fn locale_tags() {
-        assert_eq!(from_tag("id-ID"), Lang::Id);
-        assert_eq!(from_tag("id"), Lang::Id);
-        assert_eq!(from_tag("in_ID"), Lang::Id);
-        assert_eq!(from_tag("en-US"), Lang::En);
-        assert_eq!(from_tag("en-ID"), Lang::En);
-        assert_eq!(from_tag("ja-JP"), Lang::En);
-        assert_eq!(from_tag(""), Lang::En);
+        assert_eq!(text("missing.key"), "missing.key");
     }
 }

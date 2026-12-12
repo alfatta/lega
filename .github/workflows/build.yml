@@ -1,0 +1,66 @@
+# Builds the macOS and Windows packages on every pushed version tag (v*),
+# or on demand from the Actions tab. The packages are attached to the run
+# as artifacts, so a Windows build does not need a Windows machine; tag runs
+# also open a draft release with both packages.
+name: Build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+
+  windows:
+    needs: test
+    # GitHub's Windows images ship Visual Studio with the Windows SDK, which
+    # provides rc.exe (icon) and fxc.exe (GPUI shaders).
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and package
+        shell: pwsh
+        run: ./scripts/bundle-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lega-windows
+          path: dist/*.zip
+
+  macos:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and package
+        run: ./scripts/bundle-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lega-macos
+          path: dist/*.dmg
+
+  # On a version tag, collect both packages into a draft GitHub Release named
+  # after the tag. Review the draft on the Releases page, then publish it.
+  # Manual runs skip this job and keep the packages as artifacts only.
+  release:
+    needs: [windows, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: dist/*

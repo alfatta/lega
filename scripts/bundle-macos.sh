@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Membuat dist/Lega.app dan dist/Lega-<versi>-macos-<arsitektur>.dmg.
-# Butuh: Rust toolchain, dan alat bawaan macOS (sips, iconutil, codesign, hdiutil).
+# Builds dist/Lega.app and dist/Lega-<version>-macos-<arch>.dmg.
+# Requires: a Rust toolchain and the built-in macOS tools (sips, iconutil, codesign, hdiutil).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,7 +15,7 @@ trap 'rm -rf "$WORK"' EXIT
 echo "==> Build release $VERSION ($ARCH)"
 cargo build --release
 
-echo "==> Menyusun $APP"
+echo "==> Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp target/release/lega "$APP/Contents/MacOS/Lega"
@@ -30,16 +30,16 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
-# Tanda tangan ad-hoc: cukup supaya app jalan di Apple Silicon.
-# Belum dinotarisasi, jadi pengguna perlu klik kanan > Open saat pertama kali.
+# Ad-hoc signature: enough for the app to run on Apple Silicon.
+# Not notarized, so users must right-click > Open the first time.
 codesign --force --deep --sign - "$APP"
 
-echo "==> Membuat $DMG"
+echo "==> Creating $DMG"
 mkdir -p "$WORK/dmg"
 cp -R "$APP" "$WORK/dmg/"
 ln -s /Applications "$WORK/dmg/Applications"
 rm -f "$DMG"
 hdiutil create -volname "Lega" -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG" >/dev/null
 
-echo "==> Selesai"
+echo "==> Done"
 du -sh "$APP" "$DMG"
