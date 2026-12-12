@@ -1,4 +1,5 @@
 mod app;
+mod cleanup;
 mod scan;
 mod treemap;
 mod treemap_view;

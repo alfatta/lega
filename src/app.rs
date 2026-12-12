@@ -4,12 +4,16 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, ClickEvent, Context, FontWeight, Hsla, PathPromptOptions, SharedString, Task,
-    UniformListScrollHandle, Window, div, prelude::*, px, relative, rgb, uniform_list,
+    AnyElement, ClickEvent, Context, FocusHandle, FontWeight, Hsla, MouseButton, MouseDownEvent,
+    PathPromptOptions, SharedString, Task, UniformListScrollHandle, Window, div, prelude::*, px,
+    relative, rgb, uniform_list,
 };
 
 use crate::scan::{self, Kind, NodeId, Progress, ScanResult, Tree, format_count, format_size};
 use crate::treemap_view;
+
+mod cleanup_ui;
+use cleanup_ui::{ACTION_BAR_HEIGHT, Toast};
 
 pub(crate) mod theme {
     pub const BG: u32 = 0x121216;
@@ -62,6 +66,18 @@ pub struct LegaApp {
     /// Item di bawah kursor, ditampilkan di footer.
     hovered: Option<NodeId>,
     show_skipped: bool,
+    /// Item yang dipilih untuk dibuang/ditampilkan.
+    selected: Option<NodeId>,
+    /// Item yang sedang dikonfirmasi untuk dipindah ke Trash.
+    confirm: Option<NodeId>,
+    trashing: bool,
+    trash_task: Option<Task<()>>,
+    /// Total ukuran dan jumlah item yang sudah dipindah ke Trash sesi ini.
+    freed: u64,
+    trashed_items: u64,
+    toast: Option<Toast>,
+    toast_task: Option<Task<()>>,
+    focus: FocusHandle,
 }
 
 impl LegaApp {
@@ -73,6 +89,15 @@ impl LegaApp {
             view: ViewMode::Treemap,
             hovered: None,
             show_skipped: false,
+            selected: None,
+            confirm: None,
+            trashing: false,
+            trash_task: None,
+            freed: 0,
+            trashed_items: 0,
+            toast: None,
+            toast_task: None,
+            focus: cx.focus_handle(),
         };
         if let Some(path) = initial {
             this.start_scan(path, cx);
@@ -118,6 +143,7 @@ impl LegaApp {
             started: Instant::now(),
         };
         self.hovered = None;
+        self.selected = None;
         self.show_skipped = false;
         cx.notify();
 
@@ -173,6 +199,7 @@ impl LegaApp {
             if *current != target {
                 *current = target;
                 self.hovered = None;
+                self.selected = None;
                 self.list_scroll = UniformListScrollHandle::new();
                 cx.notify();
             }
@@ -206,6 +233,7 @@ impl LegaApp {
     fn new_scan(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.phase = Phase::Idle { notice: None };
         self.hovered = None;
+        self.selected = None;
         self.show_skipped = false;
         cx.notify();
     }
@@ -233,7 +261,10 @@ impl Render for LegaApp {
             } => self.render_scanning(root, progress, *started, cx),
             Phase::Done { result, current } => self.render_done(result, *current, window, cx),
         };
+        let confirm = self.render_confirm(cx);
+        let toast = self.render_toast();
         div()
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -241,6 +272,8 @@ impl Render for LegaApp {
             .text_color(rgb(theme::TEXT))
             .text_sm()
             .child(body)
+            .children(toast)
+            .children(confirm)
     }
 }
 
@@ -435,11 +468,13 @@ impl LegaApp {
                             .child(format!("{} file", format_count(node.file_count))),
                     ),
             )
+            .children(self.render_freed_chip())
             .child(self.render_view_toggle(cx))
             .child(
                 button("new-scan", "Pindai ulang", false).on_click(cx.listener(Self::new_scan)),
             );
 
+        let action_bar = self.render_action_bar(result, current, cx);
         let content: AnyElement = if node.children.is_empty() || node.size == 0 {
             div()
                 .size_full()
@@ -457,9 +492,15 @@ impl LegaApp {
                 .into_any_element()
         } else {
             match self.view {
-                ViewMode::Treemap => {
-                    treemap_view::render(tree, current, self.hovered, window, cx)
-                }
+                ViewMode::Treemap => treemap_view::render(
+                    tree,
+                    current,
+                    self.hovered,
+                    self.selected,
+                    if action_bar.is_some() { ACTION_BAR_HEIGHT } else { 0. },
+                    window,
+                    cx,
+                ),
                 ViewMode::List => self.render_list(node.children.len(), node.size, cx),
             }
         };
@@ -478,6 +519,7 @@ impl LegaApp {
             .overflow_hidden()
             .child(header)
             .child(body)
+            .children(action_bar)
             .child(self.render_footer(result, current, cx))
             .into_any_element()
     }
@@ -536,7 +578,7 @@ impl LegaApp {
                 let node = tree.node(*current);
                 range
                     .filter_map(|ix| node.children.get(ix).map(|&id| (ix, id)))
-                    .map(|(ix, id)| render_row(tree, id, ix, parent_size, cx))
+                    .map(|(ix, id)| render_row(tree, id, ix, parent_size, this.selected, cx))
                     .collect()
             }),
         )
@@ -580,7 +622,7 @@ impl LegaApp {
             _ => div()
                 .child(format!(
                     "{} file dipindai dalam {:.1} detik  ·  {}",
-                    format_count(tree.node(Tree::ROOT).file_count),
+                    format_count(result.scanned_files),
                     result.elapsed.as_secs_f32(),
                     match self.view {
                         ViewMode::Treemap => "arahkan kursor ke kotak untuk melihat detail, klik untuk membuka",
@@ -766,6 +808,7 @@ fn render_row(
     id: NodeId,
     ix: usize,
     parent_size: u64,
+    selected: Option<NodeId>,
     cx: &mut Context<LegaApp>,
 ) -> AnyElement {
     let node = tree.node(id);
@@ -792,11 +835,22 @@ fn render_row(
         .gap_3()
         .border_b_1()
         .border_color(rgb(theme::SURFACE))
-        .when(is_dir, |row| {
-            row.cursor_pointer()
-                .hover(|s| s.bg(rgb(theme::SURFACE_HOVER)))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(id, cx)))
-        })
+        .group("row")
+        .cursor_pointer()
+        .hover(|s| s.bg(rgb(theme::SURFACE_HOVER)))
+        .when(selected == Some(id), |row| row.bg(rgb(theme::SURFACE_HOVER)))
+        // Folder: klik untuk membuka. File: klik untuk memilih.
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            if is_dir {
+                this.navigate(id, cx)
+            } else {
+                this.select(id, cx)
+            }
+        }))
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |this, _: &MouseDownEvent, _, cx| this.select(id, cx)),
+        )
         .child(div().size(px(10.)).rounded_sm().bg(rgb(swatch)))
         .child(
             div()
@@ -846,6 +900,24 @@ fn render_row(
                 .text_right()
                 .font_weight(FontWeight::MEDIUM)
                 .child(format_size(node.size)),
+        )
+        .child(
+            div()
+                .id(("row-trash", ix))
+                .flex_none()
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .text_xs()
+                .text_color(rgb(theme::DANGER))
+                .opacity(0.)
+                .group_hover("row", |s| s.opacity(1.))
+                .hover(|s| s.bg(rgb(theme::BORDER)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.request_trash(id, window, cx);
+                }))
+                .child("Buang"),
         )
         .into_any_element()
 }

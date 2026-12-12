@@ -5,8 +5,8 @@
 //! di dalam subfolder langsung kelihatan.
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, FontWeight, Hsla, SharedString, Window, div, hsla,
-    prelude::*, px, rgb,
+    AnyElement, App, ClickEvent, Context, FontWeight, Hsla, MouseButton, MouseDownEvent,
+    SharedString, Window, div, hsla, prelude::*, px, rgb,
 };
 
 use crate::app::{FOOTER_HEIGHT, HEADER_HEIGHT, LegaApp, root_label, theme};
@@ -75,10 +75,13 @@ fn layout(tree: &Tree, parent: NodeId, bounds: Rect, max_items: usize, min_area:
     entries.into_iter().zip(squarify(&sizes, bounds)).collect()
 }
 
+/// `reserved`: tinggi tambahan yang dipakai elemen lain (misalnya action bar).
 pub fn render(
     tree: &Tree,
     current: NodeId,
     hovered: Option<NodeId>,
+    selected: Option<NodeId>,
+    reserved: f32,
     window: &Window,
     cx: &mut Context<LegaApp>,
 ) -> AnyElement {
@@ -87,7 +90,8 @@ pub fn render(
         0.,
         0.,
         (f32::from(viewport.width) - 2. * PADDING).max(0.),
-        (f32::from(viewport.height) - HEADER_HEIGHT - FOOTER_HEIGHT - 2. * PADDING).max(0.),
+        (f32::from(viewport.height) - HEADER_HEIGHT - FOOTER_HEIGHT - reserved - 2. * PADDING)
+            .max(0.),
     );
     let parent_size = tree.node(current).size.max(1);
     let parent_name: SharedString = if current == Tree::ROOT {
@@ -105,6 +109,7 @@ pub fn render(
                 parent_size,
                 parent_name: parent_name.clone(),
                 hovered,
+                selected,
             };
             render_top_tile(tree, entry, rect, ix, &ctx, cx)
         });
@@ -121,6 +126,7 @@ struct TileCtx {
     parent_size: u64,
     parent_name: SharedString,
     hovered: Option<NodeId>,
+    selected: Option<NodeId>,
 }
 
 fn render_top_tile(
@@ -160,7 +166,18 @@ fn render_top_tile(
         .id(("tile", id as usize))
         .bg(base)
         .cursor_pointer()
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(id, cx)))
+        .when(ctx.selected == Some(id), |el| el.border_2().border_color(gpui::white()))
+        // Folder: klik untuk membuka. File: klik untuk memilih.
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            if is_dir {
+                this.navigate(id, cx)
+            } else {
+                this.select(id, cx)
+            }
+        }))
+        .on_mouse_down(MouseButton::Right, cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+            this.select(id, cx)
+        }))
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
             if *hovered {
                 this.set_hovered(Some(id), cx);
@@ -178,6 +195,7 @@ fn render_top_tile(
             parent_size: ctx.parent_size,
             parent_name: ctx.parent_name.clone(),
             hovered: ctx.hovered,
+            selected: ctx.selected,
         };
         for (sub_ix, (sub, r)) in layout(tree, id, nested_area, MAX_NESTED_ITEMS, MIN_NESTED_AREA)
             .into_iter()
@@ -228,13 +246,23 @@ fn render_nested_tile(
     };
 
     let node = tree.node(id);
+    let is_dir = node.kind == Kind::Dir;
     let is_hovered = ctx.hovered == Some(id);
     let lightness = 0.40 + (ix % 3) as f32 * 0.03;
     tile.id(("nested", id as usize))
         .bg(color(ctx.hue, lightness, is_hovered))
+        .when(ctx.selected == Some(id), |el| el.border_2().border_color(gpui::white()))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
-            this.navigate(id, cx);
+            if is_dir {
+                this.navigate(id, cx)
+            } else {
+                this.select(id, cx)
+            }
+        }))
+        .on_mouse_down(MouseButton::Right, cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+            cx.stop_propagation();
+            this.select(id, cx)
         }))
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
             if *hovered {
@@ -365,15 +393,15 @@ fn tooltip_for(
             if node.incomplete {
                 lines.push("Sebagian isinya tidak bisa dibaca".into());
             }
-            lines.push("Klik untuk membuka".into());
+            lines.push("Klik untuk membuka, klik kanan untuk memilih".into());
         }
-        Kind::Symlink => lines.push("Pintasan".into()),
-        _ => {}
+        Kind::Symlink => lines.push("Pintasan. Klik untuk memilih".into()),
+        _ => lines.push("Klik untuk memilih".into()),
     }
     simple_tooltip(node.name.to_string(), lines)
 }
 
-fn simple_tooltip(
+pub(crate) fn simple_tooltip(
     title: String,
     lines: Vec<String>,
 ) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {

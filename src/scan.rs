@@ -42,6 +42,8 @@ pub struct Node {
     pub children: Vec<NodeId>,
     /// Isi folder ini tidak bisa dibaca seluruhnya.
     pub incomplete: bool,
+    /// Sudah dipindah ke Trash.
+    pub removed: bool,
 }
 
 #[derive(Debug)]
@@ -72,6 +74,49 @@ impl Tree {
         let mut path = self.root_path.clone();
         path.extend(parts.into_iter().rev());
         path
+    }
+
+    /// Lepas `id` dari pohon setelah item dipindah ke Trash: ukuran dan jumlah
+    /// file semua folder induknya dikurangi, dan urutan anak diperbarui.
+    /// Mengembalikan ukuran yang dilepas. Root tidak bisa dilepas.
+    pub fn remove(&mut self, id: NodeId) -> u64 {
+        let Some(parent) = self.node(id).parent else {
+            return 0;
+        };
+        let (size, files) = (self.node(id).size, self.node(id).file_count);
+        self.nodes[parent as usize].children.retain(|&c| c != id);
+        self.nodes[id as usize].parent = None;
+        self.nodes[id as usize].removed = true;
+
+        let mut cur = Some(parent);
+        while let Some(a) = cur {
+            let node = &mut self.nodes[a as usize];
+            node.size = node.size.saturating_sub(size);
+            node.file_count = node.file_count.saturating_sub(files);
+            cur = node.parent;
+            // Ukuran folder ini berubah, jadi urutan di folder induknya ikut berubah.
+            if let Some(p) = cur {
+                let mut children = std::mem::take(&mut self.nodes[p as usize].children);
+                children.sort_by_key(|&c| std::cmp::Reverse(self.nodes[c as usize].size));
+                self.nodes[p as usize].children = children;
+            }
+        }
+        size
+    }
+
+    /// Apakah `id` (atau salah satu induknya) sudah dilepas lewat [`Tree::remove`].
+    pub fn is_removed(&self, id: NodeId) -> bool {
+        let mut cur = id;
+        loop {
+            let node = self.node(cur);
+            if node.removed {
+                return true;
+            }
+            match node.parent {
+                Some(p) => cur = p,
+                None => return false,
+            }
+        }
     }
 
     /// Rantai node dari root sampai `id` (termasuk keduanya). Untuk breadcrumb (tahap 2).
@@ -132,6 +177,8 @@ pub struct ScanResult {
     /// Contoh path yang dilewati (dibatasi, lihat `Progress::skipped` untuk jumlah total).
     pub skipped: Vec<Skipped>,
     pub skipped_count: u64,
+    /// Jumlah file saat scan selesai (tidak berubah walau ada item dibuang).
+    pub scanned_files: u64,
     pub elapsed: Duration,
     pub cancelled: bool,
 }
@@ -365,6 +412,7 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
         parent: None,
         children: Vec::new(),
         incomplete: false,
+        removed: false,
     }];
     let mut dir_ids: HashMap<PathBuf, NodeId> = HashMap::from([(root.clone(), Tree::ROOT)]);
     let mut skips = SkipLog::default();
@@ -405,6 +453,7 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
             parent: Some(parent),
             children: Vec::new(),
             incomplete: false,
+            removed: false,
         });
         nodes[parent as usize].children.push(id);
         progress.bytes.fetch_add(info.size, Ordering::Relaxed);
@@ -452,7 +501,9 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
             .sort_unstable_by(|&a, &b| sizes[b as usize].cmp(&sizes[a as usize]));
     }
 
+    let scanned_files = nodes[Tree::ROOT as usize].file_count;
     Ok(ScanResult {
+        scanned_files,
         tree: Tree {
             root_path: root,
             nodes,
@@ -508,6 +559,14 @@ mod tests {
 
     fn run(root: &Path) -> ScanResult {
         scan(root, Arc::new(Progress::default())).unwrap()
+    }
+
+    fn child_id(tree: &Tree, parent: NodeId, name: &str) -> Option<NodeId> {
+        tree.node(parent)
+            .children
+            .iter()
+            .copied()
+            .find(|&c| &*tree.node(c).name == name)
     }
 
     fn child_named<'a>(tree: &'a Tree, parent: NodeId, name: &str) -> Option<&'a Node> {
@@ -622,6 +681,37 @@ mod tests {
         let c = tree.node(b).children[0];
         assert_eq!(tree.path_of(c), dir.path().canonicalize().unwrap().join("a/b/c.txt"));
         assert_eq!(tree.ancestry(c), vec![Tree::ROOT, a, b, c]);
+    }
+
+    #[test]
+    fn remove_updates_ancestors_and_order() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("a/deep")).unwrap();
+        fs::create_dir(dir.path().join("b")).unwrap();
+        write_file(&dir.path().join("a/deep/huge.bin"), 800_000);
+        write_file(&dir.path().join("a/small.bin"), 10_000);
+        write_file(&dir.path().join("b/mid.bin"), 300_000);
+
+        let mut res = run(dir.path());
+        let tree = &mut res.tree;
+        let a_id = child_id(tree, Tree::ROOT, "a").unwrap();
+        assert_eq!(tree.node(Tree::ROOT).children[0], a_id, "a terbesar sebelum dihapus");
+
+        let deep = tree.node(a_id).children[0];
+        let huge = tree.node(deep).children[0];
+        let root_before = tree.node(Tree::ROOT).size;
+        let files_before = tree.node(Tree::ROOT).file_count;
+        let freed = tree.remove(huge);
+
+        assert!(freed >= 800_000);
+        assert_eq!(tree.node(Tree::ROOT).size, root_before - freed);
+        assert_eq!(tree.node(Tree::ROOT).file_count, files_before - 1);
+        assert!(tree.is_removed(huge));
+        assert!(!tree.is_removed(deep));
+        // Sekarang b lebih besar dari a, jadi urutannya harus berganti.
+        assert_eq!(&*tree.node(tree.node(Tree::ROOT).children[0]).name, "b");
+        // Root tidak bisa dihapus.
+        assert_eq!(tree.remove(Tree::ROOT), 0);
     }
 
     #[test]
