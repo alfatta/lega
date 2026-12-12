@@ -25,6 +25,8 @@ tanpa akun.
   (memakai blake3) dan menunjukkan berapa banyak ruang yang bisa dihemat.
 - **Mode Review.** Lega menampilkan file terbesar satu per satu, dan kamu tinggal
   memilih *Simpan* atau *Buang*. Pintasan: `S`/`→` untuk simpan, `B`/`⌫` untuk buang.
+- **Tema dan bahasa.** Terang, gelap, atau ikut sistem; bahasa Indonesia atau
+  English, atau ikut bahasa sistem. Buka lewat ⌘, atau tombol ⚙.
 
 | Treemap | Konfirmasi |
 | --- | --- |
@@ -92,6 +94,19 @@ penuh.
   di-hash 64 KB pertamanya, dan terakhir di-hash seluruh isinya dengan
   [blake3](https://crates.io/crates/blake3).
 
+## Pengaturan
+
+Pengaturan disimpan di `~/Library/Application Support/lega/config.toml`:
+
+```toml
+theme = "system"     # system | light | dark
+language = "system"  # system | id | en
+```
+
+Semua teks aplikasi ada di `locales/id.toml` dan `locales/en.toml`. Untuk
+menambah atau mengubah teks, ubah kedua file itu; `cargo test` memastikan
+keduanya punya key yang sama dan setiap key yang dipakai di kode ada.
+
 ## Batasan yang diketahui
 
 - Binary untuk Windows dan Linux belum ada. Kodenya lintas platform, tetapi
@@ -108,6 +123,9 @@ penuh.
 ```
 src/
   main.rs           jendela, menu, entry point
+  settings.rs       pengaturan (config.toml)
+  theme.rs          palet warna terang dan gelap
+  i18n.rs           bahasa dan makro t!()
   scan.rs           pemindaian, pohon ukuran, penghapusan dari pohon
   category.rs       jenis file berdasarkan ekstensi, beserta warnanya
   treemap.rs        algoritma squarified
@@ -115,7 +133,8 @@ src/
   cleanup.rs        pindahkan ke Trash
   duplicates.rs     pencarian file kembar
   app.rs            state dan tampilan utama
-  app/              konfirmasi & Trash, file kembar, mode review
+  app/              konfirmasi & Trash, file kembar, mode review, pengaturan
+locales/            teks per bahasa (id.toml, en.toml)
 packaging/macos/    Info.plist
 scripts/            bundle-macos.sh
 assets/             ikon
