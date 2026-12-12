@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Lega</string>
+    <key>CFBundleDisplayName</key>
+    <string>Lega</string>
+    <key>CFBundleIdentifier</key>
+    <string>dev.alfatta.lega</string>
+    <key>CFBundleExecutable</key>
+    <string>Lega</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleVersion</key>
+    <string>__VERSION__</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__VERSION__</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>11.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.utilities</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Lega meminta Finder memindahkan file ke Trash, supaya file bisa dikembalikan dengan menu "Put Back".</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>Lega membaca ukuran file di folder Desktop untuk menampilkannya di peta disk.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>Lega membaca ukuran file di folder Documents untuk menampilkannya di peta disk.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>Lega membaca ukuran file di folder Downloads untuk menampilkannya di peta disk.</string>
+</dict>
+</plist>

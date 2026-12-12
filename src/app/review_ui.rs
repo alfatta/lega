@@ -172,108 +172,108 @@ impl LegaApp {
         let share = node.size as f64 * 100. / tree.node(Tree::ROOT).size.max(1) as f64;
         let trashing = self.trashing;
 
-        let card = div()
-            .w(px(560.))
-            .flex()
-            .flex_col()
-            .rounded_xl()
-            .overflow_hidden()
-            .bg(rgb(theme::SURFACE))
-            .border_1()
-            .border_color(rgb(theme::BORDER))
-            .shadow_lg()
-            // Pita warna jenis file.
-            .child(
-                div()
-                    .h(px(84.))
-                    .px_6()
-                    .flex()
-                    .items_end()
-                    .pb_3()
-                    .bg(category_color(node.category, 0.36, false))
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(gpui::hsla(0., 0., 1., 0.85))
-                            .child(node.category.label().to_uppercase()),
-                    ),
-            )
-            .child(
-                div()
-                    .p_6()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_2xl()
-                            .font_weight(FontWeight::BOLD)
-                            .truncate()
-                            .child(node.name.to_string()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_baseline()
-                            .gap_3()
-                            .child(
-                                div()
-                                    .text_3xl()
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(format_size(node.size)),
-                            )
-                            .child(div().text_color(rgb(theme::MUTED)).child(format!(
-                                "{share:.1}% dari seluruh {}",
-                                root_label(tree)
-                            ))),
-                    )
-                    .when_some(modified, |el, m| {
-                        el.child(
+        let card =
+            div()
+                .w(px(560.))
+                .flex()
+                .flex_col()
+                .rounded_xl()
+                .overflow_hidden()
+                .bg(rgb(theme::SURFACE))
+                .border_1()
+                .border_color(rgb(theme::BORDER))
+                .shadow_lg()
+                // Pita warna jenis file.
+                .child(
+                    div()
+                        .h(px(84.))
+                        .px_6()
+                        .flex()
+                        .items_end()
+                        .pb_3()
+                        .bg(category_color(node.category, 0.36, false))
+                        .child(
                             div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(gpui::hsla(0., 0., 1., 0.85))
+                                .child(node.category.label().to_uppercase()),
+                        ),
+                )
+                .child(
+                    div()
+                        .p_6()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_2xl()
+                                .font_weight(FontWeight::BOLD)
+                                .truncate()
+                                .child(node.name.to_string()),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_baseline()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .text_3xl()
+                                        .font_weight(FontWeight::BOLD)
+                                        .child(format_size(node.size)),
+                                )
+                                .child(div().text_color(rgb(theme::MUTED)).child(format!(
+                                    "{share:.1}% dari seluruh {}",
+                                    root_label(tree)
+                                ))),
+                        )
+                        .when_some(modified, |el, m| {
+                            el.child(
+                                div()
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(format!("Terakhir diubah {m}")),
+                            )
+                        })
+                        .child(
+                            div()
+                                .text_xs()
                                 .text_color(rgb(theme::MUTED))
-                                .child(format!("Terakhir diubah {m}")),
+                                .text_ellipsis_start()
+                                .whitespace_nowrap()
+                                .overflow_hidden()
+                                .child(shown_path),
+                        ),
+                )
+                .child(
+                    div()
+                        .px_6()
+                        .pb_6()
+                        .flex()
+                        .gap_2()
+                        .child(button("review-reveal", "Tampilkan", false).on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| this.reveal(id, cx)),
+                        ))
+                        .child(div().flex_1())
+                        .child(
+                            danger_button(
+                                "review-trash",
+                                if trashing {
+                                    "Memindahkan…".to_string()
+                                } else {
+                                    format!("Buang ke {TRASH}")
+                                },
+                            )
+                            .when(trashing, |b| b.opacity(0.6))
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.review_trash(cx)),
+                            ),
                         )
-                    })
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(theme::MUTED))
-                            .text_ellipsis_start()
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .child(shown_path),
-                    ),
-            )
-            .child(
-                div()
-                    .px_6()
-                    .pb_6()
-                    .flex()
-                    .gap_2()
-                    .child(
-                        button("review-reveal", "Tampilkan", false).on_click(cx.listener(
-                            move |this, _: &ClickEvent, _, cx| this.reveal(id, cx),
+                        .child(button("review-keep", "Simpan", true).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.review_keep(cx)),
                         )),
-                    )
-                    .child(div().flex_1())
-                    .child(
-                        danger_button(
-                            "review-trash",
-                            if trashing {
-                                "Memindahkan…".to_string()
-                            } else {
-                                format!("Buang ke {TRASH}")
-                            },
-                        )
-                        .when(trashing, |b| b.opacity(0.6))
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.review_trash(cx))),
-                    )
-                    .child(
-                        button("review-keep", "Simpan", true)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.review_keep(cx))),
-                    ),
-            );
+                );
 
         let progress = div()
             .w(px(560.))
@@ -329,14 +329,9 @@ impl LegaApp {
             }))
             .child(progress)
             .child(card)
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(theme::MUTED))
-                    .child(format!(
-                        "Pintasan: → atau S untuk simpan, ⌫ atau B untuk buang ke {TRASH}"
-                    )),
-            )
+            .child(div().text_xs().text_color(rgb(theme::MUTED)).child(format!(
+                "Pintasan: → atau S untuk simpan, ⌫ atau B untuk buang ke {TRASH}"
+            )))
             .into_any_element()
     }
 }
@@ -365,8 +360,17 @@ mod tests {
         let now = SystemTime::now();
         assert_eq!(age_text(now), "hari ini");
         assert_eq!(age_text(now - Duration::from_secs(86_400 + 60)), "kemarin");
-        assert_eq!(age_text(now - Duration::from_secs(86_400 * 10)), "10 hari lalu");
-        assert_eq!(age_text(now - Duration::from_secs(86_400 * 95)), "3 bulan lalu");
-        assert_eq!(age_text(now - Duration::from_secs(86_400 * 800)), "2 tahun lalu");
+        assert_eq!(
+            age_text(now - Duration::from_secs(86_400 * 10)),
+            "10 hari lalu"
+        );
+        assert_eq!(
+            age_text(now - Duration::from_secs(86_400 * 95)),
+            "3 bulan lalu"
+        );
+        assert_eq!(
+            age_text(now - Duration::from_secs(86_400 * 800)),
+            "2 tahun lalu"
+        );
     }
 }

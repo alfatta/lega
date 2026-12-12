@@ -52,7 +52,12 @@ impl LegaApp {
     }
 
     /// Buka dialog konfirmasi untuk membuang `id`.
-    pub(crate) fn request_trash(&mut self, id: NodeId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn request_trash(
+        &mut self,
+        id: NodeId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if id == Tree::ROOT {
             self.show_toast(
                 "Folder yang sedang dipindai tidak bisa dibuang dari sini.".into(),
@@ -186,7 +191,9 @@ impl LegaApp {
                     vec![
                         format!("{} item", format_count(self.trashed_items)),
                         format!("Ruangnya benar-benar kosong setelah {TRASH} dikosongkan."),
-                        format!("Selama belum dikosongkan, item masih bisa dikembalikan dari {TRASH}."),
+                        format!(
+                            "Selama belum dikosongkan, item masih bisa dikembalikan dari {TRASH}."
+                        ),
                     ],
                 ))
                 .child(
@@ -194,11 +201,10 @@ impl LegaApp {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(format!("{} dibebaskan", format_size(self.freed))),
                 )
-                .child(
-                    div()
-                        .text_color(hsla(0., 0., 1., 0.7))
-                        .child(format!("{} item di {TRASH}", format_count(self.trashed_items))),
-                )
+                .child(div().text_color(hsla(0., 0., 1., 0.7)).child(format!(
+                    "{} item di {TRASH}",
+                    format_count(self.trashed_items)
+                )))
                 .into_any_element()
         })
     }
@@ -280,18 +286,21 @@ impl LegaApp {
                         ),
                 )
                 .when(is_dir, |el| {
-                    el.child(button("sel-open", "Buka", false).on_click(cx.listener(
-                        move |this, _: &ClickEvent, _, cx| this.navigate(id, cx),
-                    )))
+                    el.child(button("sel-open", "Buka", false).on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(id, cx)),
+                    ))
                 })
-                .child(button("sel-reveal", REVEAL_LABEL, false).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| this.reveal(id, cx),
-                )))
                 .child(
-                    danger_button("sel-trash", format!("Pindahkan ke {TRASH}"))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    button("sel-reveal", REVEAL_LABEL, false).on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| this.reveal(id, cx)),
+                    ),
+                )
+                .child(
+                    danger_button("sel-trash", format!("Pindahkan ke {TRASH}")).on_click(
+                        cx.listener(move |this, _: &ClickEvent, window, cx| {
                             this.request_trash(id, window, cx)
-                        })),
+                        }),
+                    ),
                 )
                 .child(
                     div()
@@ -369,15 +378,10 @@ impl LegaApp {
                             ),
                     )
                     .when(is_dir, |el| {
-                        el.child(
-                            div()
-                                .text_xs()
-                                .text_color(rgb(theme::WARN))
-                                .child(format!(
-                                    "Folder ini berisi {} file. Semuanya ikut dipindahkan.",
-                                    format_count(node.file_count)
-                                )),
-                        )
+                        el.child(div().text_xs().text_color(rgb(theme::WARN)).child(format!(
+                            "Folder ini berisi {} file. Semuanya ikut dipindahkan.",
+                            format_count(node.file_count)
+                        )))
                     })
                     .child(
                         div()
@@ -389,14 +393,10 @@ impl LegaApp {
                             .child(tree.path_of(id).display().to_string()),
                     ),
             )
-            .child(
-                div()
-                    .text_color(rgb(theme::MUTED))
-                    .child(format!(
-                        "Kamu masih bisa mengembalikannya dari {TRASH} kalau berubah pikiran. \
+            .child(div().text_color(rgb(theme::MUTED)).child(format!(
+                "Kamu masih bisa mengembalikannya dari {TRASH} kalau berubah pikiran. \
                          Ruangnya baru benar-benar kosong setelah {TRASH} dikosongkan."
-                    )),
-            )
+            )))
             .child(
                 div()
                     .flex()
@@ -405,7 +405,9 @@ impl LegaApp {
                     .child(
                         button("confirm-cancel", "Batal", false)
                             .when(trashing, |b| b.opacity(0.4))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_trash(cx))),
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_trash(cx)),
+                            ),
                     )
                     .child(
                         danger_button(
@@ -417,7 +419,9 @@ impl LegaApp {
                             },
                         )
                         .when(trashing, |b| b.opacity(0.6))
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.confirm_trash(cx))),
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.confirm_trash(cx)),
+                        ),
                     ),
             );
 
@@ -465,7 +469,11 @@ impl LegaApp {
                         .rounded_lg()
                         .bg(rgb(theme::SURFACE))
                         .border_1()
-                        .border_color(rgb(if toast.error { theme::DANGER } else { theme::BORDER }))
+                        .border_color(rgb(if toast.error {
+                            theme::DANGER
+                        } else {
+                            theme::BORDER
+                        }))
                         .shadow_lg()
                         .when(toast.error, |el| el.text_color(rgb(theme::DANGER)))
                         .child(toast.message.clone()),

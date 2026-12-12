@@ -9,8 +9,8 @@ use gpui::{
     relative, rgb, uniform_list,
 };
 
-use crate::scan::{self, Kind, NodeId, Progress, ScanResult, Tree, format_count, format_size};
 use crate::category::Category;
+use crate::scan::{self, Kind, NodeId, Progress, ScanResult, Tree, format_count, format_size};
 use crate::treemap_view::{self, category_color};
 
 mod cleanup_ui;
@@ -386,16 +386,20 @@ impl LegaApp {
                         div()
                             .flex()
                             .justify_between()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child(if cancelling {
-                                "Membatalkan…"
-                            } else {
-                                "Memindai…"
-                            }))
                             .child(
                                 div()
-                                    .text_color(rgb(theme::MUTED))
-                                    .child(format!("{}:{:02}", secs / 60, secs % 60)),
-                            ),
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(if cancelling {
+                                        "Membatalkan…"
+                                    } else {
+                                        "Memindai…"
+                                    }),
+                            )
+                            .child(div().text_color(rgb(theme::MUTED)).child(format!(
+                                "{}:{:02}",
+                                secs / 60,
+                                secs % 60
+                            ))),
                     )
                     .child(
                         div()
@@ -442,12 +446,9 @@ impl LegaApp {
                             .overflow_hidden()
                             .child(shown.display().to_string()),
                     )
-                    .child(
-                        div().flex().justify_end().child(
-                            button("cancel", "Batal", false)
-                                .on_click(cx.listener(Self::cancel_scan)),
-                        ),
-                    ),
+                    .child(div().flex().justify_end().child(
+                        button("cancel", "Batal", false).on_click(cx.listener(Self::cancel_scan)),
+                    )),
             )
             .into_any_element()
     }
@@ -473,22 +474,32 @@ impl LegaApp {
             .border_b_1()
             .border_color(rgb(theme::BORDER))
             // Ruang untuk tombol jendela macOS; sekaligus area untuk menggeser jendela.
-            .child(drag_area("drag-left").w(px(TRAFFIC_LIGHT_SPACE)).h_full())
+            .child(
+                drag_area("drag-left")
+                    .flex_none()
+                    .w(px(TRAFFIC_LIGHT_SPACE))
+                    .h_full(),
+            )
             .child(
                 button("up", "↑ Naik", false)
+                    .flex_none()
                     .when(at_root, |b| b.opacity(0.4))
                     .on_click(cx.listener(Self::go_up)),
             )
             .child(
+                // Kalau sempit, potong dari kiri supaya folder yang sedang dibuka tetap terlihat.
                 div()
                     .flex_shrink(1.)
                     .min_w_0()
                     .overflow_hidden()
+                    .flex()
+                    .justify_end()
                     .child(render_breadcrumb(tree, current, cx)),
             )
             .child(drag_area("drag-mid").flex_1().h_full())
             .child(
                 div()
+                    .flex_none()
                     .flex()
                     .flex_col()
                     .items_end()
@@ -508,7 +519,9 @@ impl LegaApp {
             .children(self.render_freed_chip())
             .child(self.render_view_toggle(cx))
             .child(
-                button("new-scan", "Pindai ulang", false).on_click(cx.listener(Self::new_scan)),
+                button("new-scan", "Pindai ulang", false)
+                    .flex_none()
+                    .on_click(cx.listener(Self::new_scan)),
             );
 
         let action_bar = self.render_action_bar(result, current, cx);
@@ -539,7 +552,11 @@ impl LegaApp {
                     current,
                     self.hovered,
                     self.selected,
-                    if action_bar.is_some() { ACTION_BAR_HEIGHT } else { 0. },
+                    if action_bar.is_some() {
+                        ACTION_BAR_HEIGHT
+                    } else {
+                        0.
+                    },
                     window,
                     cx,
                 ),
@@ -552,7 +569,9 @@ impl LegaApp {
             .relative()
             .overflow_hidden()
             .child(content)
-            .when(self.show_skipped, |el| el.child(self.render_skipped_panel(result, cx)));
+            .when(self.show_skipped, |el| {
+                el.child(self.render_skipped_panel(result, cx))
+            });
 
         div()
             .flex_1()
@@ -589,6 +608,7 @@ impl LegaApp {
                 .child(label)
         };
         div()
+            .flex_none()
             .flex()
             .p(px(3.))
             .gap_1()
@@ -622,7 +642,12 @@ impl LegaApp {
             ))
     }
 
-    fn render_list(&self, child_count: usize, parent_size: u64, cx: &mut Context<Self>) -> AnyElement {
+    fn render_list(
+        &self,
+        child_count: usize,
+        parent_size: u64,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let parent_size = parent_size.max(1);
         uniform_list(
             "entries",
@@ -644,14 +669,22 @@ impl LegaApp {
         .into_any_element()
     }
 
-    fn render_footer(&self, result: &ScanResult, current: NodeId, cx: &mut Context<Self>) -> AnyElement {
+    fn render_footer(
+        &self,
+        result: &ScanResult,
+        current: NodeId,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let tree = &result.tree;
         let left: AnyElement = match self.hovered {
             Some(id) => {
                 let node = tree.node(id);
                 let parent_size = tree.node(current).size.max(1);
                 let rel = tree.path_of(id);
-                let rel = rel.strip_prefix(tree.path_of(current)).unwrap_or(&rel).to_path_buf();
+                let rel = rel
+                    .strip_prefix(tree.path_of(current))
+                    .unwrap_or(&rel)
+                    .to_path_buf();
                 div()
                     .flex()
                     .gap_2()
@@ -663,11 +696,10 @@ impl LegaApp {
                             .whitespace_nowrap()
                             .child(format_size(node.size)),
                     )
-                    .child(
-                        div()
-                            .whitespace_nowrap()
-                            .child(format!("{:.1}%", node.size as f64 * 100. / parent_size as f64)),
-                    )
+                    .child(div().whitespace_nowrap().child(format!(
+                        "{:.1}%",
+                        node.size as f64 * 100. / parent_size as f64
+                    )))
                     .child(
                         div()
                             .text_color(rgb(theme::TEXT))
@@ -682,9 +714,11 @@ impl LegaApp {
                     format_count(result.scanned_files),
                     result.elapsed.as_secs_f32(),
                     match self.view {
-                        ViewMode::Treemap => "arahkan kursor ke kotak untuk melihat detail, klik untuk membuka",
+                        ViewMode::Treemap =>
+                            "arahkan kursor ke kotak untuk melihat detail, klik untuk membuka",
                         ViewMode::List => "klik folder untuk membuka",
-                        ViewMode::Duplicates => "file kembar dicari di seluruh folder yang dipindai",
+                        ViewMode::Duplicates =>
+                            "file kembar dicari di seluruh folder yang dipindai",
                         ViewMode::Review => "file terbesar di seluruh folder yang dipindai",
                     }
                 ))
@@ -725,7 +759,9 @@ impl LegaApp {
 
     fn render_skipped_panel(&self, result: &ScanResult, cx: &mut Context<Self>) -> AnyElement {
         let root = result.tree.root_path();
-        let more = result.skipped_count.saturating_sub(result.skipped.len() as u64);
+        let more = result
+            .skipped_count
+            .saturating_sub(result.skipped.len() as u64);
         div()
             .id("skipped-panel")
             // Blok klik dan hover supaya tidak tembus ke treemap di belakang panel.
@@ -822,7 +858,7 @@ fn render_breadcrumb(tree: &Tree, current: NodeId, cx: &mut Context<LegaApp>) ->
     };
     let last = shown.len() - 1;
 
-    let mut row = div().flex().items_center().gap_1().overflow_hidden();
+    let mut row = div().flex_none().flex().items_center().gap_1();
     for (i, item) in shown.into_iter().enumerate() {
         if i > 0 {
             row = row.child(div().flex_none().text_color(rgb(theme::MUTED)).child("›"));
@@ -841,10 +877,10 @@ fn render_breadcrumb(tree: &Tree, current: NodeId, cx: &mut Context<LegaApp>) ->
             .px_1()
             .rounded_sm()
             .whitespace_nowrap()
-            .when(i == last, |el| el.font_weight(FontWeight::SEMIBOLD).truncate())
+            .flex_none()
+            .when(i == last, |el| el.font_weight(FontWeight::SEMIBOLD))
             .when(i != last, |el| {
-                el.flex_none()
-                    .text_color(rgb(theme::MUTED))
+                el.text_color(rgb(theme::MUTED))
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(theme::SURFACE_HOVER)).text_color(rgb(theme::TEXT)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(id, cx)))
@@ -891,15 +927,11 @@ fn render_legend(tree: &Tree, current: NodeId) -> impl IntoElement {
                         .bg(category_color(cat, 0.5, false)),
                 )
                 .child(div().child(cat.label()))
-                .child(
-                    div()
-                        .text_color(rgb(theme::MUTED))
-                        .child(if pct >= 1. {
-                            format!("{pct:.0}%")
-                        } else {
-                            "<1%".into()
-                        }),
-                )
+                .child(div().text_color(rgb(theme::MUTED)).child(if pct >= 1. {
+                    format!("{pct:.0}%")
+                } else {
+                    "<1%".into()
+                }))
         }))
 }
 
@@ -941,7 +973,9 @@ fn render_row(
         .group("row")
         .cursor_pointer()
         .hover(|s| s.bg(rgb(theme::SURFACE_HOVER)))
-        .when(selected == Some(id), |row| row.bg(rgb(theme::SURFACE_HOVER)))
+        .when(selected == Some(id), |row| {
+            row.bg(rgb(theme::SURFACE_HOVER))
+        })
         // Folder: klik untuk membuka. File: klik untuk memilih.
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             if is_dir {
@@ -971,7 +1005,12 @@ fn render_row(
                 .overflow_hidden()
                 .child(div().truncate().child(node.name.to_string()))
                 .when(node.incomplete, |el| {
-                    el.child(div().text_xs().text_color(rgb(theme::WARN)).child("sebagian"))
+                    el.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(theme::WARN))
+                            .child("sebagian"),
+                    )
                 })
                 .child(
                     div()
@@ -993,7 +1032,11 @@ fn render_row(
                         .h_full()
                         .w(relative(fraction.clamp(0., 1.)))
                         .rounded_full()
-                        .bg(rgb(if fraction > 0.5 { theme::DANGER } else { theme::ACCENT })),
+                        .bg(rgb(if fraction > 0.5 {
+                            theme::DANGER
+                        } else {
+                            theme::ACCENT
+                        })),
                 ),
         )
         .child(
@@ -1079,12 +1122,7 @@ fn stat(label: &'static str, value: String) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
-        .child(
-            div()
-                .text_xs()
-                .text_color(rgb(theme::MUTED))
-                .child(label),
-        )
+        .child(div().text_xs().text_color(rgb(theme::MUTED)).child(label))
         .child(
             div()
                 .text_xl()

@@ -194,7 +194,10 @@ impl Progress {
     }
 
     pub fn current_dir(&self) -> PathBuf {
-        self.current_dir.lock().map(|p| p.clone()).unwrap_or_default()
+        self.current_dir
+            .lock()
+            .map(|p| p.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -330,9 +333,8 @@ fn inspect(entry: &DirEntry<((), EntryInfo)>, seen: &Seen) -> EntryInfo {
         _ => false,
     };
     // Hardlink: file yang sama muncul di beberapa tempat, hitung sekali saja.
-    let counted = kind != Kind::File
-        || link_count(&md) <= 1
-        || Seen::first_visit(&seen.files, file_key(&md));
+    let counted =
+        kind != Kind::File || link_count(&md) <= 1 || Seen::first_visit(&seen.files, file_key(&md));
     EntryInfo {
         size: if counted { allocated_size(&md) } else { 0 },
         kind,
@@ -386,7 +388,8 @@ fn friendly_reason(err: &io::Error) -> String {
 }
 
 fn friendly_jwalk_reason(err: &jwalk::Error) -> String {
-    err.io_error().map_or_else(|| err.to_string(), friendly_reason)
+    err.io_error()
+        .map_or_else(|| err.to_string(), friendly_reason)
 }
 
 /// Menandai `finished` saat scan selesai, termasuk kalau keluar lewat error.
@@ -479,11 +482,21 @@ pub fn scan(root: &Path, progress: Arc<Progress>) -> io::Result<ScanResult> {
             continue;
         };
         if let Some(reason) = &info.error {
-            skips.record(entry.path(), reason.clone(), &mut nodes, &dir_ids, &progress);
+            skips.record(
+                entry.path(),
+                reason.clone(),
+                &mut nodes,
+                &dir_ids,
+                &progress,
+            );
         }
 
         let id = nodes.len() as NodeId;
-        let name = entry.file_name.to_string_lossy().into_owned().into_boxed_str();
+        let name = entry
+            .file_name
+            .to_string_lossy()
+            .into_owned()
+            .into_boxed_str();
         let category = if info.kind == Kind::File {
             Category::from_name(&name)
         } else {
@@ -745,7 +758,10 @@ mod tests {
         let a = tree.node(Tree::ROOT).children[0];
         let b = tree.node(a).children[0];
         let c = tree.node(b).children[0];
-        assert_eq!(tree.path_of(c), dir.path().canonicalize().unwrap().join("a/b/c.txt"));
+        assert_eq!(
+            tree.path_of(c),
+            dir.path().canonicalize().unwrap().join("a/b/c.txt")
+        );
         assert_eq!(tree.ancestry(c), vec![Tree::ROOT, a, b, c]);
     }
 
@@ -761,7 +777,11 @@ mod tests {
         let mut res = run(dir.path());
         let tree = &mut res.tree;
         let a_id = child_id(tree, Tree::ROOT, "a").unwrap();
-        assert_eq!(tree.node(Tree::ROOT).children[0], a_id, "a terbesar sebelum dihapus");
+        assert_eq!(
+            tree.node(Tree::ROOT).children[0],
+            a_id,
+            "a terbesar sebelum dihapus"
+        );
 
         let deep = tree.node(a_id).children[0];
         let huge = tree.node(deep).children[0];
@@ -796,7 +816,10 @@ mod tests {
         assert!(b[Category::Video as usize] >= 400_000);
         assert!(b[Category::Image as usize] >= 100_000);
         assert!(b[Category::Document as usize] >= 5_000);
-        assert_eq!(b.iter().sum::<u64>(), tree.node(Tree::ROOT).size - dir_overhead(tree));
+        assert_eq!(
+            b.iter().sum::<u64>(),
+            tree.node(Tree::ROOT).size - dir_overhead(tree)
+        );
 
         let film = child_id(tree, media, "film.mp4").unwrap();
         tree.remove(film);

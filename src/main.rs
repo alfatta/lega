@@ -7,8 +7,8 @@ mod treemap;
 mod treemap_view;
 
 use gpui::{
-    App, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions,
-    actions, point, prelude::*, px, size,
+    App, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions, actions,
+    point, prelude::*, px, size,
 };
 use gpui_platform::application;
 
@@ -29,7 +29,7 @@ fn main() {
         })
         .detach();
 
-        let bounds = Bounds::centered(None, size(px(960.), px(680.)), cx);
+        let bounds = Bounds::centered(None, size(px(1080.), px(700.)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),

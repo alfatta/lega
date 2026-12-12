@@ -119,15 +119,13 @@ impl LegaApp {
                             div()
                                 .flex()
                                 .justify_between()
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(if progress.is_cancelled() {
-                                            "Membatalkan…"
-                                        } else {
-                                            "Membandingkan isi file…"
-                                        }),
-                                )
+                                .child(div().font_weight(FontWeight::SEMIBOLD).child(
+                                    if progress.is_cancelled() {
+                                        "Membatalkan…"
+                                    } else {
+                                        "Membandingkan isi file…"
+                                    },
+                                ))
                                 .child(
                                     div()
                                         .text_color(rgb(theme::MUTED))
@@ -165,7 +163,12 @@ impl LegaApp {
         let live: Vec<Group> = groups
             .iter()
             .filter_map(|g| {
-                let ids: Vec<_> = g.ids.iter().copied().filter(|&id| !tree.is_removed(id)).collect();
+                let ids: Vec<_> = g
+                    .ids
+                    .iter()
+                    .copied()
+                    .filter(|&id| !tree.is_removed(id))
+                    .collect();
                 (ids.len() > 1).then_some(Group { size: g.size, ids })
             })
             .collect();
@@ -182,9 +185,11 @@ impl LegaApp {
                             .font_weight(FontWeight::BOLD)
                             .child("Tidak ada file kembar"),
                     )
-                    .child(div().text_color(rgb(theme::MUTED)).child(
-                        "Tidak ditemukan file 1 MB ke atas yang isinya sama persis.",
-                    )),
+                    .child(
+                        div()
+                            .text_color(rgb(theme::MUTED))
+                            .child("Tidak ditemukan file 1 MB ke atas yang isinya sama persis."),
+                    ),
             );
         }
 
@@ -210,95 +215,113 @@ impl LegaApp {
                 format_count(live.len() as u64)
             )));
 
-        let list = div()
-            .id("dup-list")
-            .flex_1()
-            .overflow_y_scroll()
-            .p_4()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .children(live.into_iter().take(MAX_GROUPS_SHOWN).enumerate().map(|(gi, group)| {
-                let first = tree.node(group.ids[0]);
-                let header = div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_3()
-                    .py_2()
-                    .border_b_1()
-                    .border_color(rgb(theme::BORDER))
-                    .child(
-                        div()
-                            .size(px(10.))
-                            .rounded_full()
-                            .bg(category_color(first.category, 0.5, false)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child(first.name.to_string()),
-                    )
-                    .child(div().flex_none().text_xs().text_color(rgb(theme::MUTED)).child(format!(
-                        "{} salinan × {}",
-                        group.ids.len(),
-                        format_size(group.size)
-                    )))
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::WARN))
-                            .child(format!("hemat {}", format_size(group.wasted()))),
-                    );
+        let list =
+            div()
+                .id("dup-list")
+                .flex_1()
+                .overflow_y_scroll()
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .children(live.into_iter().take(MAX_GROUPS_SHOWN).enumerate().map(
+                    |(gi, group)| {
+                        let first = tree.node(group.ids[0]);
+                        let header = div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_3()
+                            .py_2()
+                            .border_b_1()
+                            .border_color(rgb(theme::BORDER))
+                            .child(div().size(px(10.)).rounded_full().bg(category_color(
+                                first.category,
+                                0.5,
+                                false,
+                            )))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .truncate()
+                                    .child(first.name.to_string()),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_xs()
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(format!(
+                                        "{} salinan × {}",
+                                        group.ids.len(),
+                                        format_size(group.size)
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::WARN))
+                                    .child(format!("hemat {}", format_size(group.wasted()))),
+                            );
 
-                let rows = group.ids.iter().enumerate().map(|(ri, &id)| {
-                    let path = tree.path_of(id);
-                    let shown = path.strip_prefix(&root).unwrap_or(&path).display().to_string();
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .px_3()
-                        .py_1p5()
-                        .child(
+                        let rows = group.ids.iter().enumerate().map(|(ri, &id)| {
+                            let path = tree.path_of(id);
+                            let shown = path
+                                .strip_prefix(&root)
+                                .unwrap_or(&path)
+                                .display()
+                                .to_string();
                             div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_xs()
-                                .text_ellipsis_start()
-                                .whitespace_nowrap()
-                                .overflow_hidden()
-                                .child(shown),
-                        )
-                        .child(
-                            small_button(("dup-reveal", gi * 1000 + ri), "Tampilkan", false).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| this.reveal(id, cx)),
-                            ),
-                        )
-                        .child(
-                            small_button(("dup-trash", gi * 1000 + ri), "Buang", true).on_click(
-                                cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                    this.request_trash(id, window, cx)
-                                }),
-                            ),
-                        )
-                });
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .px_3()
+                                .py_1p5()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .text_xs()
+                                        .text_ellipsis_start()
+                                        .whitespace_nowrap()
+                                        .overflow_hidden()
+                                        .child(shown),
+                                )
+                                .child(
+                                    small_button(
+                                        ("dup-reveal", gi * 1000 + ri),
+                                        "Tampilkan",
+                                        false,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _: &ClickEvent, _, cx| this.reveal(id, cx),
+                                    )),
+                                )
+                                .child(
+                                    small_button(("dup-trash", gi * 1000 + ri), "Buang", true)
+                                        .on_click(cx.listener(
+                                            move |this, _: &ClickEvent, window, cx| {
+                                                this.request_trash(id, window, cx)
+                                            },
+                                        )),
+                                )
+                        });
 
-                div()
-                    .flex()
-                    .flex_col()
-                    .rounded_lg()
-                    .bg(rgb(theme::SURFACE))
-                    .border_1()
-                    .border_color(rgb(theme::BORDER))
-                    .child(header)
-                    .children(rows)
-            }));
+                        div()
+                            .flex()
+                            .flex_col()
+                            .rounded_lg()
+                            .bg(rgb(theme::SURFACE))
+                            .border_1()
+                            .border_color(rgb(theme::BORDER))
+                            .child(header)
+                            .children(rows)
+                    },
+                ));
 
         div()
             .size_full()

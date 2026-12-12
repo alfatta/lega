@@ -255,7 +255,11 @@ mod tests {
         let cands = vec![
             cand(1, a),
             cand(2, b.clone()),
-            Candidate { id: 3, path: dir.path().join("hilang"), size: MIN_SIZE },
+            Candidate {
+                id: 3,
+                path: dir.path().join("hilang"),
+                size: MIN_SIZE,
+            },
         ];
         fs::remove_file(&b).unwrap();
         let groups = find(cands, &Progress::default()).unwrap();
