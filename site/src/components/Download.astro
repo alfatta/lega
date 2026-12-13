@@ -1,0 +1,39 @@
+---
+/** Download section, with the first-launch steps for unsigned builds. */
+import { releasesUrl, version } from "../lib/project";
+import { toLocale, useTranslations } from "../i18n";
+
+const t = useTranslations(toLocale(Astro.currentLocale));
+const platforms = [
+  { title: t("download.macos.title"), body: t("download.macos.body"), note: t("download.macos.note") },
+  { title: t("download.windows.title"), body: t("download.windows.body"), note: t("download.windows.note") },
+];
+---
+
+<section id="download" class="section container">
+  <h2 class="section-title">{t("download.title")} <span class="muted ver">v{version}</span></h2>
+  <div class="cards">
+    {platforms.map((p) => (
+      <div class="card">
+        <h3>{p.title}</h3>
+        <p>{p.body}</p>
+        <p class="note muted">{p.note}</p>
+        <a class="btn" href={releasesUrl}>{t("download.button")}</a>
+      </div>
+    ))}
+  </div>
+</section>
+
+<style>
+  .ver { font-family: var(--mono); font-size: 0.45em; font-weight: 500; vertical-align: middle; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 26px; display: flex; flex-direction: column; align-items: flex-start;
+  }
+  h3 { font-size: 21px; margin-bottom: 8px; }
+  p { margin: 0 0 10px; }
+  .note { font-size: 14px; border-left: 2px solid var(--border); padding-left: 12px; margin-bottom: 22px; }
+  .card .btn { margin-top: auto; }
+  @media (max-width: 720px) { .cards { grid-template-columns: 1fr; } }
+</style>

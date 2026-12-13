@@ -1,0 +1,46 @@
+---
+/** Top bar: logo, section links, source link and language switch. */
+import { getRelativeLocaleUrl } from "astro:i18n";
+import LangSwitch from "./LangSwitch.astro";
+import { repository } from "../lib/project";
+import { toLocale, useTranslations } from "../i18n";
+
+const locale = toLocale(Astro.currentLocale);
+const t = useTranslations(locale);
+const home = getRelativeLocaleUrl(locale);
+---
+
+<header class="nav">
+  <div class="container inner">
+    <a class="logo" href={home}>
+      <img src="/icon-256.png" alt="" width="26" height="26" />
+      <span>Lega</span>
+    </a>
+    <nav class="links">
+      <a href={`${home}#features`}>{t("nav.features")}</a>
+      <a href={`${home}#download`}>{t("nav.download")}</a>
+      <a href={repository} rel="noopener">{t("nav.source")}</a>
+      <LangSwitch />
+    </nav>
+  </div>
+</header>
+
+<style>
+  .nav {
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: saturate(160%) blur(12px);
+    -webkit-backdrop-filter: saturate(160%) blur(12px);
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+  .inner { display: flex; align-items: center; gap: 16px; height: 60px; }
+  .logo { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; text-decoration: none; }
+  .logo img { border-radius: 6px; }
+  .links { margin-left: auto; display: flex; align-items: center; gap: 22px; font-size: 14px; }
+  .links a { color: var(--muted); text-decoration: none; }
+  .links a:hover { color: var(--text); }
+  @media (max-width: 560px) {
+    .links { gap: 14px; }
+    .links a:nth-child(-n + 2) { display: none; }
+  }
+</style>

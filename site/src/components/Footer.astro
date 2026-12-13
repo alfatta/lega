@@ -1,0 +1,26 @@
+---
+/** Footer: version, license and source link. */
+import { license, repository, version } from "../lib/project";
+import { toLocale, useTranslations } from "../i18n";
+
+const t = useTranslations(toLocale(Astro.currentLocale));
+---
+
+<footer class="footer">
+  <div class="container inner">
+    <span>Lega v{version}</span>
+    <span>·</span>
+    <a href={`${repository}/blob/main/LICENSE`}>{t("footer.license", { license })}</a>
+    <span>·</span>
+    <a href={repository}>GitHub</a>
+    <span class="made">{t("footer.made")}</span>
+  </div>
+</footer>
+
+<style>
+  .footer { border-top: 1px solid var(--border); padding: 28px 0 40px; font-size: 13px; color: var(--muted); }
+  .inner { display: flex; flex-wrap: wrap; gap: 8px; }
+  .footer a { color: var(--muted); }
+  .footer a:hover { color: var(--text); }
+  .made { margin-left: auto; }
+</style>

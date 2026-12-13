@@ -1,0 +1,22 @@
+---
+/** Served by the Worker for any unknown path (not_found_handling: 404-page). */
+import Base from "../layouts/Base.astro";
+import { getRelativeLocaleUrl } from "astro:i18n";
+import { useTranslations } from "../i18n";
+
+const t = useTranslations("en");
+---
+
+<Base title={`${t("notfound.title")} · Lega`}>
+  <section class="section container nf">
+    <h1>{t("notfound.title")}</h1>
+    <p class="muted">{t("notfound.body")}</p>
+    <a class="btn" href={getRelativeLocaleUrl("en")}>{t("notfound.home")}</a>
+  </section>
+</Base>
+
+<style>
+  .nf { text-align: center; padding: 140px 20px; }
+  h1 { font-size: 44px; margin-bottom: 12px; }
+  p { margin: 0 0 28px; }
+</style>

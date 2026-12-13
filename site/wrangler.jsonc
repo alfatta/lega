@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Static-assets-only Worker: no `main`, Cloudflare serves ./dist directly.
+  "name": "lega-site",
+  "compatibility_date": "2026-12-13",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  },
+  // Served only on the custom domain; Cloudflare creates the DNS record and
+  // certificate for it on the first deploy.
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "lega.alfatta.dev", "custom_domain": true }
+  ]
+}

@@ -1,0 +1,125 @@
+---
+/**
+ * The hero, laid out like Lega's own treemap: each feature is a box sized by
+ * how much it matters and colored with the app's file-type palette.
+ */
+import DownloadButtons from "./DownloadButtons.astro";
+import { version } from "../lib/project";
+import { toLocale, useTranslations, type Key } from "../i18n";
+
+const t = useTranslations(toLocale(Astro.currentLocale));
+
+const tiles: { id: string; color: string; size: string }[] = [
+  { id: "duplicates", color: "var(--cat-images)", size: "42.0 MB" },
+  { id: "review", color: "var(--cat-audio)", size: "31.5 MB" },
+  { id: "safe", color: "var(--cat-archives)", size: "18.9 MB" },
+  { id: "offline", color: "var(--cat-documents)", size: "12.1 MB" },
+  { id: "native", color: "var(--cat-other)", size: "8.4 MB" },
+  { id: "lang", color: "var(--cat-code)", size: "2.1 MB" },
+];
+const legend: { key: Key; color: string }[] = [
+  { key: "legend.video", color: "var(--cat-video)" },
+  { key: "legend.images", color: "var(--cat-images)" },
+  { key: "legend.audio", color: "var(--cat-audio)" },
+  { key: "legend.archives", color: "var(--cat-archives)" },
+  { key: "legend.documents", color: "var(--cat-documents)" },
+  { key: "legend.code", color: "var(--cat-code)" },
+];
+---
+
+<section class="hero container">
+  <ul class="legend" aria-hidden="true">
+    {legend.map((l) => <li><i style={`background:${l.color}`} />{t(l.key)}</li>)}
+  </ul>
+  <div class="map">
+    <div class="tile main">
+      <div class="label">~/Videos<span>126 MB</span></div>
+      <h1 set:html={t("hero.title")} />
+      <p>{t("hero.body")}</p>
+      <DownloadButtons onColor />
+      <p class="meta">{t("hero.meta", { version })}</p>
+    </div>
+    {tiles.map((tile, i) => (
+      <div class={`tile t${i + 1}`} style={`--c:${tile.color}`}>
+        <div>
+          <h2>{t(`tile.${tile.id}.title` as Key)}</h2>
+          <p>{t(`tile.${tile.id}.body` as Key)}</p>
+        </div>
+        <span class="size" aria-hidden="true">{tile.size}</span>
+      </div>
+    ))}
+  </div>
+</section>
+
+<style>
+  .hero { padding-top: 36px; padding-bottom: 40px; }
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; padding: 0; margin: 0 0 12px;
+    font-size: 13px; color: var(--muted);
+  }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
+
+  .map {
+    display: grid; gap: 5px;
+    grid-template-columns: 2.3fr 1.25fr 1fr;
+    grid-template-rows: 230px 170px 120px;
+    grid-template-areas:
+      "main t1 t2"
+      "main t3 t4"
+      "main t5 t6";
+  }
+  .tile {
+    --c: var(--cat-video);
+    position: relative; overflow: hidden;
+    border-radius: 8px; padding: 18px;
+    background: var(--c); color: #fff;
+    display: flex; flex-direction: column; justify-content: space-between;
+    border: 1px solid rgb(255 255 255 / 0.08);
+    transition: filter 0.15s, transform 0.15s;
+  }
+  .tile:not(.main):hover { filter: brightness(1.12); }
+  .tile h2 { font-size: 19px; margin-bottom: 4px; }
+  .tile p { margin: 0; font-size: 14px; opacity: 0.88; line-height: 1.4; }
+  .size { align-self: flex-end; font-family: var(--mono); font-size: 12px; opacity: 0.7; }
+  .t1 { grid-area: t1; } .t2 { grid-area: t2; } .t3 { grid-area: t3; }
+  .t4 { grid-area: t4; } .t5 { grid-area: t5; } .t6 { grid-area: t6; }
+
+  .main {
+    grid-area: main; justify-content: flex-end; padding: 32px;
+    background:
+      radial-gradient(120% 80% at 100% 0%, rgb(255 255 255 / 0.10), transparent 60%),
+      var(--cat-video);
+  }
+  .main .label {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between;
+    padding: 8px 12px; font-size: 13px; font-weight: 600;
+    background: rgb(0 0 0 / 0.18);
+  }
+  .main .label span { font-family: var(--mono); font-weight: 400; opacity: 0.75; }
+  .main h1 { font-size: clamp(40px, 6vw, 68px); margin-bottom: 16px; }
+  .main > p { font-size: 17px; max-width: 30em; margin-bottom: 24px; opacity: 0.92; }
+  .main .meta { font-size: 13px; opacity: 0.7; margin: 14px 0 0; }
+
+  @media (max-width: 860px) {
+    .map {
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: auto;
+      grid-auto-rows: minmax(130px, auto);
+      grid-template-areas: "main main" "t1 t2" "t3 t4" "t5 t6";
+    }
+    .main { padding: 48px 22px 24px; }
+  }
+  @media (max-width: 480px) {
+    .tile:not(.main) { padding: 14px; gap: 10px; }
+    .tile h2 { font-size: 17px; }
+    .tile p { font-size: 13.5px; }
+  }
+  /* Too narrow for two text columns: stack the boxes, size label beside the title. */
+  @media (max-width: 400px) {
+    .map { grid-template-columns: 1fr; grid-template-areas: "main" "t1" "t2" "t3" "t4" "t5" "t6"; grid-auto-rows: auto; }
+    .tile:not(.main) { flex-direction: row; align-items: flex-start; }
+    .size { align-self: flex-start; white-space: nowrap; padding-top: 3px; }
+    .main { padding: 44px 18px 22px; }
+  }
+</style>

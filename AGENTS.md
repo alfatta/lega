@@ -104,4 +104,27 @@ notable changes. Only commit when asked.
 
 `docs/*.png` (1080 px wide) and `docs/demo.gif` (720 px wide) are taken from
 the app in English with the dark theme. If a UI change makes them outdated,
-mention it rather than leaving stale screenshots.
+mention it rather than leaving stale screenshots. The website in `site/`
+shows the same PNGs.
+
+## Website (`site/`)
+
+The landing page at https://lega.alfatta.dev is a static Astro project in
+`site/`, deployed as a static-assets-only Cloudflare Worker (`lega-site`, see
+`site/wrangler.jsonc`) by `.github/workflows/site.yml` on pushes to `main`.
+The Rust rules above do not apply there.
+
+```sh
+cd site && npm install
+npm run dev       # local dev server
+npm run check     # astro check, must report 0 errors
+npm run build     # must succeed before a change is done
+```
+
+- Site text goes in `site/src/i18n/en.ts` and `id.ts` (same keys; the `id`
+  file is type-checked against `en`). Do not add site text to `locales/`:
+  the app's i18n test rejects keys the app does not use.
+- The version and repository URL come from `Cargo.toml` via
+  `site/src/lib/project.ts`; do not hard-code them.
+- Keep the site fully static. Adding on-demand rendering would need the
+  `@astrojs/cloudflare` adapter and a different Worker setup.

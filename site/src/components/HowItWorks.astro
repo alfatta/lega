@@ -1,0 +1,33 @@
+---
+/** Scan, Explore, Trash, Empty: the four steps, colored like file types. */
+import { toLocale, useTranslations, type Key } from "../i18n";
+
+const t = useTranslations(toLocale(Astro.currentLocale));
+const colors = ["var(--cat-documents)", "var(--cat-images)", "var(--cat-archives)", "var(--cat-video)"];
+---
+
+<section class="section container">
+  <h2 class="section-title">{t("how.title")}</h2>
+  <ol class="steps">
+    {colors.map((color, i) => (
+      <li style={`--c:${color}`}>
+        <span class="num">{i + 1}</span>
+        <h3>{t(`how.${i + 1}.title` as Key)}</h3>
+        <p class="muted">{t(`how.${i + 1}.body` as Key)}</p>
+      </li>
+    ))}
+  </ol>
+</section>
+
+<style>
+  .steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  li {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px; border-top: 4px solid var(--c);
+  }
+  .num { font-family: var(--mono); font-size: 13px; color: var(--c); font-weight: 700; }
+  h3 { font-size: 19px; margin: 6px 0 8px; }
+  p { margin: 0; font-size: 15px; }
+  @media (max-width: 860px) { .steps { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 520px) { .steps { grid-template-columns: 1fr; } }
+</style>

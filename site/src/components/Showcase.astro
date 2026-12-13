@@ -1,0 +1,39 @@
+---
+/** The real app: a large treemap screenshot, then two feature rows. */
+import { Image } from "astro:assets";
+import treemap from "../../../docs/treemap.png";
+import review from "../../../docs/review.png";
+import duplicates from "../../../docs/duplicates.png";
+import { toLocale, useTranslations } from "../i18n";
+
+const t = useTranslations(toLocale(Astro.currentLocale));
+const rows = [
+  { image: review, alt: t("shot.review"), title: t("feature.review.title"), body: t("feature.review.body") },
+  { image: duplicates, alt: t("shot.duplicates"), title: t("feature.duplicates.title"), body: t("feature.duplicates.body") },
+];
+---
+
+<section id="features" class="container showcase">
+  <Image class="shot" src={treemap} alt={t("shot.treemap")} widths={[720, 1080]} sizes="(max-width: 1120px) 100vw, 1080px" loading="eager" />
+  {rows.map((row, i) => (
+    <div class:list={["row", { flip: i % 2 === 1 }]}>
+      <div class="text">
+        <h2>{row.title}</h2>
+        <p class="muted">{row.body}</p>
+      </div>
+      <Image class="shot" src={row.image} alt={row.alt} widths={[540, 1080]} sizes="(max-width: 860px) 100vw, 560px" />
+    </div>
+  ))}
+</section>
+
+<style>
+  .showcase { padding-top: 24px; }
+  .row { display: grid; grid-template-columns: 1fr 1.25fr; gap: 56px; align-items: center; margin-top: 96px; }
+  .row.flip .text { order: 2; }
+  .row h2 { font-size: clamp(26px, 3.4vw, 34px); margin-bottom: 12px; }
+  .row p { font-size: 17px; margin: 0; max-width: 26em; }
+  @media (max-width: 860px) {
+    .row { grid-template-columns: 1fr; gap: 24px; margin-top: 64px; }
+    .row.flip .text { order: 0; }
+  }
+</style>

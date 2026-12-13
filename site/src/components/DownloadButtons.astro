@@ -1,0 +1,29 @@
+---
+/** Download links. They point to the latest GitHub release, so they never go stale. */
+import { releasesUrl } from "../lib/project";
+import { toLocale, useTranslations } from "../i18n";
+
+interface Props {
+  /** Use light buttons that read well on a colored tile. */
+  onColor?: boolean;
+}
+
+const { onColor = false } = Astro.props;
+const t = useTranslations(toLocale(Astro.currentLocale));
+---
+
+<div class:list={["buttons", { onColor }]}>
+  <a class="btn primary" href={releasesUrl}>{t("hero.macos")}</a>
+  <a class="btn ghost" href={releasesUrl}>{t("hero.windows")}</a>
+</div>
+
+<style>
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+  @media (max-width: 480px) {
+    .buttons .btn { flex: 1 1 auto; justify-content: center; }
+  }
+  .onColor .primary { background: #fff; color: var(--cat-video); }
+  .onColor .primary:hover { background: #f1e6e8; }
+  .onColor .ghost { color: #fff; border-color: rgb(255 255 255 / 0.45); }
+  .onColor .ghost:hover { background: rgb(255 255 255 / 0.12); }
+</style>

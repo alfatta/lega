@@ -55,6 +55,26 @@ to every layer. The [README](README.md#project-structure) lists every file.
 When adding a feature, put the rules in `domain`, the OS access in
 `infrastructure`, and keep `ui` focused on drawing and handling input.
 
+### Website
+
+`site/` is the landing page at <https://lega.alfatta.dev>, an
+[Astro](https://astro.build) project that is separate from the Rust crate. It
+needs Node.js 22.23.4 or later:
+
+```sh
+cd site
+npm install
+npm run dev       # http://localhost:4321
+npm run check     # type-check
+npm run preview   # build, then serve it with the Cloudflare runtime
+```
+
+The page reads the version and repository URL from `Cargo.toml` and the
+screenshots from `docs/`, so those stay the single source. Its text lives in
+`site/src/i18n/en.ts` and `id.ts`, not in `locales/`. A push to `main` that
+touches `site/`, `docs/*.png` or `Cargo.toml` deploys it through
+`.github/workflows/site.yml`.
+
 ## Guidelines
 
 ### Safety first
@@ -96,7 +116,8 @@ a matching locale file in `src/i18n.rs`, and an option in the settings panel.
 
 If your change visibly alters the UI, update the matching image in `docs/`
 (English UI, dark theme; PNGs 1080 px wide, the GIF 720 px wide), or mention
-in the pull request that they need updating.
+in the pull request that they need updating. The website uses the same
+images, so it picks up the new ones on its next deploy.
 
 ## Commit messages
 

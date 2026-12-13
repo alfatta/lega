@@ -1,0 +1,50 @@
+---
+/** Page shell: head tags, alternate-language links, nav and footer. */
+import "../styles/global.css";
+import { getAbsoluteLocaleUrl } from "astro:i18n";
+import Nav from "../components/Nav.astro";
+import Footer from "../components/Footer.astro";
+import { languages, toLocale, useTranslations } from "../i18n";
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const locale = toLocale(Astro.currentLocale);
+const t = useTranslations(locale);
+const { title = t("meta.title"), description = t("meta.description") } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = new URL("/og.png", Astro.site);
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {Object.keys(languages).map((l) => (
+      <link rel="alternate" hreflang={l} href={getAbsoluteLocaleUrl(l)} />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={getAbsoluteLocaleUrl("en")} />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#121216" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <Nav />
+    <main>
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>
